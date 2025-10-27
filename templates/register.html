@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+
+{% block title %}Registrácia - ProMAT{% endblock %}
+
+{% block content %}
+<div class="auth-container">
+    <div class="auth-card">
+        <h2>Registrácia</h2>
+        <p class="auth-subtitle">Vytvorte si nový účet</p>
+        
+        <form method="POST" action="{{ url_for('register') }}" class="auth-form">
+            <div class="form-group">
+                <label for="username">Používateľské meno *</label>
+                <input type="text" id="username" name="username" class="form-control" 
+                       required minlength="3" placeholder="napr. jozko123">
+                <small class="form-hint">Minimálne 3 znaky</small>
+            </div>
+
+            <div class="form-group">
+                <label for="email">Email *</label>
+                <input type="email" id="email" name="email" class="form-control" 
+                       required placeholder="vas.email@example.com">
+            </div>
+
+            <div class="form-group">
+                <label for="full_name">Celé meno *</label>
+                <input type="text" id="full_name" name="full_name" class="form-control" 
+                       required placeholder="Jozef Novák">
+            </div>
+
+            <div class="form-group">
+                <label for="password">Heslo *</label>
+                <input type="password" id="password" name="password" class="form-control" 
+                       required minlength="6" placeholder="Minimálne 6 znakov">
+                <small class="form-hint">Minimálne 6 znakov</small>
+            </div>
+
+            <div class="form-group">
+                <label for="password_confirm">Potvrďte heslo *</label>
+                <input type="password" id="password_confirm" name="password_confirm" 
+                       class="form-control" required minlength="6" placeholder="Zadajte heslo znova">
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block">Registrovať sa</button>
+        </form>
+
+        <div class="auth-footer">
+            <p>Už máte účet? <a href="{{ url_for('login') }}">Prihláste sa</a></p>
+        </div>
+    </div>
+</div>
+{% endblock %}

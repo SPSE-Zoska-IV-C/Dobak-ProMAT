@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+
+{% block title %}Profil - ProMAT{% endblock %}
+
+{% block content %}
+<div class="profile-container">
+    <div class="container">
+        <div class="profile-card">
+            <div class="profile-header">
+                <div class="profile-avatar">
+                    {{ user.full_name[0].upper() }}
+                </div>
+                <div class="profile-info">
+                    <h1>{{ user.full_name }}</h1>
+                    <p class="profile-username">@{{ user.username }}</p>
+                    <span class="badge badge-role">{{ user.role }}</span>
+                </div>
+            </div>
+
+            <div class="profile-details">
+                <div class="detail-item">
+                    <label>Email:</label>
+                    <span>{{ user.email }}</span>
+                </div>
+                <div class="detail-item">
+                    <label>Rola:</label>
+                    <span>{{ user.role }}</span>
+                </div>
+                <div class="detail-item">
+                    <label>Registrovaný:</label>
+                    <span>{{ user.created_at[:10] }}</span>
+                </div>
+            </div>
+
+            <div class="profile-actions">
+                <button class="btn btn-secondary" onclick="alert('Úprava profilu bude implementovaná')">
+                    Upraviť Profil
+                </button>
+                <button class="btn btn-secondary" onclick="alert('Zmena hesla bude implementovaná')">
+                    Zmeniť Heslo
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
