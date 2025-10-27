@@ -16,34 +16,34 @@
 
         <!-- Statistics Cards -->
         <div class="stats-grid">
-            <div class="stat-card">
+            <a href="{{ url_for('projects_list') }}" class="stat-card stat-card-link">
                 <div class="stat-icon">📁</div>
                 <div class="stat-content">
                     <div class="stat-value">{{ stats.total_projects }}</div>
                     <div class="stat-label">Projekty</div>
                 </div>
-            </div>
-            <div class="stat-card">
+            </a>
+            <a href="{{ url_for('tasks_list') }}" class="stat-card stat-card-link">
                 <div class="stat-icon">✓</div>
                 <div class="stat-content">
                     <div class="stat-value">{{ stats.total_tasks }}</div>
                     <div class="stat-label">Úlohy</div>
                 </div>
-            </div>
-            <div class="stat-card">
+            </a>
+            <a href="{{ url_for('tasks_list', status='todo') }}" class="stat-card stat-card-link">
                 <div class="stat-icon">⏳</div>
                 <div class="stat-content">
                     <div class="stat-value">{{ stats.pending_tasks }}</div>
                     <div class="stat-label">Aktívne Úlohy</div>
                 </div>
-            </div>
-            <div class="stat-card">
+            </a>
+            <a href="{{ url_for('documents_list') }}" class="stat-card stat-card-link">
                 <div class="stat-icon">📄</div>
                 <div class="stat-content">
                     <div class="stat-value">{{ stats.total_documents }}</div>
                     <div class="stat-label">Dokumenty</div>
                 </div>
-            </div>
+            </a>
         </div>
 
         <div class="dashboard-grid">

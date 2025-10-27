@@ -1,0 +1,304 @@
+{% extends "base.html" %}
+
+{% block title %}Dokumenty - ProMAT{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="page-header">
+        <h1>📄 Všetky Dokumenty</h1>
+        <a href="{{ url_for('dashboard') }}" class="btn btn-secondary">← Späť na Dashboard</a>
+    </div>
+
+    <!-- Statistics Overview -->
+    <div class="stats-overview">
+        <div class="stat-item">
+            <span class="stat-number">{{ stats.total }}</span>
+            <span class="stat-text">Celkom dokumentov</span>
+        </div>
+        <div class="stat-item">
+            <span class="stat-number">{{ (stats.total_size / 1024) | round(2) if stats.total_size else 0 }} KB</span>
+            <span class="stat-text">Celková veľkosť</span>
+        </div>
+    </div>
+
+    <!-- Filters and Search -->
+    <div class="filters-section">
+        <form method="get" action="{{ url_for('documents_list') }}" class="filters-form">
+            <div class="filter-group">
+                <label for="search">🔍 Hľadať:</label>
+                <input type="text" 
+                       id="search" 
+                       name="search" 
+                       placeholder="Názov súboru alebo obsah..."
+                       value="{{ search_query }}"
+                       class="form-control">
+            </div>
+
+            <div class="filter-group">
+                <label for="project">Projekt:</label>
+                <select name="project" id="project" class="form-control">
+                    <option value="">Všetky projekty</option>
+                    {% for project in projects %}
+                    <option value="{{ project.id }}" {% if current_project == project.id|string %}selected{% endif %}>
+                        {{ project.name }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="filter-group">
+                <label for="sort">Zoradiť:</label>
+                <select name="sort" id="sort" class="form-control">
+                    <option value="created_desc" {% if sort_by == 'created_desc' %}selected{% endif %}>Najnovšie</option>
+                    <option value="created_asc" {% if sort_by == 'created_asc' %}selected{% endif %}>Najstaršie</option>
+                    <option value="name_asc" {% if sort_by == 'name_asc' %}selected{% endif %}>Názov (A-Z)</option>
+                    <option value="name_desc" {% if sort_by == 'name_desc' %}selected{% endif %}>Názov (Z-A)</option>
+                </select>
+            </div>
+
+            <button type="submit" class="btn btn-secondary">Filtrovať</button>
+            <a href="{{ url_for('documents_list') }}" class="btn btn-outline">Vymazať filtre</a>
+        </form>
+    </div>
+
+    <!-- Documents Table -->
+    <div class="documents-section">
+        {% if documents %}
+            <div class="documents-table">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>📄 Názov súboru</th>
+                            <th>📁 Projekt</th>
+                            <th>👤 Nahral</th>
+                            <th>📅 Dátum nahrania</th>
+                            <th>📊 Veľkosť</th>
+                            <th>Akcie</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for doc in documents %}
+                        <tr class="document-row">
+                            <td class="filename">
+                                <span class="file-icon">
+                                    {% if doc.filename.endswith('.pdf') %}📕
+                                    {% elif doc.filename.endswith('.txt') %}📝
+                                    {% elif doc.filename.endswith('.doc') or doc.filename.endswith('.docx') %}📘
+                                    {% else %}📄{% endif %}
+                                </span>
+                                <span>{{ doc.filename }}</span>
+                            </td>
+                            <td>
+                                <a href="{{ url_for('project_detail', project_id=doc.project_id) }}" 
+                                   class="project-link">
+                                    {{ doc.project_name }}
+                                </a>
+                            </td>
+                            <td>{{ doc.uploader_name }}</td>
+                            <td>{{ doc.uploaded_at[:10] }}</td>
+                            <td>{{ (doc.file_size / 1024) | round(2) }} KB</td>
+                            <td>
+                                <a href="{{ url_for('project_detail', project_id=doc.project_id) }}" 
+                                   class="btn btn-sm btn-outline"
+                                   title="Prejsť na projekt">
+                                    Otvoriť →
+                                </a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="empty-state">
+                <div class="empty-icon">📄</div>
+                <h3>Žiadne dokumenty</h3>
+                <p>
+                    {% if search_query or current_project %}
+                        Nenašli sa žiadne dokumenty zodpovedajúce filtrom.
+                    {% else %}
+                        Zatiaľ nemáte žiadne dokumenty. Nahrajte dokumenty v projektoch.
+                    {% endif %}
+                </p>
+                {% if search_query or current_project %}
+                    <a href="{{ url_for('documents_list') }}" class="btn btn-secondary">Vymazať filtre</a>
+                {% endif %}
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<style>
+.page-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 2rem;
+}
+
+.stats-overview {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1rem;
+    margin-bottom: 2rem;
+    padding: 1.5rem;
+    background: white;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+.stat-item {
+    text-align: center;
+    padding: 1rem;
+}
+
+.stat-number {
+    display: block;
+    font-size: 2rem;
+    font-weight: bold;
+    color: #4285f4;
+}
+
+.stat-text {
+    display: block;
+    color: #666;
+    margin-top: 0.5rem;
+}
+
+.filters-section {
+    background: white;
+    padding: 1.5rem;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    margin-bottom: 2rem;
+}
+
+.filters-form {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+    align-items: flex-end;
+}
+
+.filter-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    flex: 1;
+    min-width: 200px;
+}
+
+.filter-group label {
+    font-weight: 500;
+    color: #333;
+}
+
+.documents-section {
+    background: white;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    overflow: hidden;
+}
+
+.documents-table {
+    overflow-x: auto;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+thead {
+    background: #f8f9fa;
+}
+
+th {
+    padding: 1rem;
+    text-align: left;
+    font-weight: 600;
+    color: #333;
+    border-bottom: 2px solid #dee2e6;
+}
+
+.document-row {
+    transition: background-color 0.2s;
+}
+
+.document-row:hover {
+    background: #f8f9fa;
+}
+
+td {
+    padding: 1rem;
+    border-bottom: 1px solid #dee2e6;
+}
+
+.filename {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 500;
+}
+
+.file-icon {
+    font-size: 1.5rem;
+}
+
+.project-link {
+    color: #4285f4;
+    text-decoration: none;
+    font-weight: 500;
+}
+
+.project-link:hover {
+    text-decoration: underline;
+}
+
+.empty-state {
+    text-align: center;
+    padding: 4rem 2rem;
+}
+
+.empty-icon {
+    font-size: 4rem;
+    margin-bottom: 1rem;
+}
+
+.empty-state h3 {
+    color: #333;
+    margin-bottom: 0.5rem;
+}
+
+.empty-state p {
+    color: #666;
+    margin-bottom: 1.5rem;
+}
+
+.btn-outline {
+    background: white;
+    color: #4285f4;
+    border: 1px solid #4285f4;
+    padding: 0.5rem 1rem;
+    border-radius: 6px;
+    text-decoration: none;
+    font-size: 0.9rem;
+    transition: all 0.2s;
+}
+
+.btn-outline:hover {
+    background: #f8f9fa;
+    transform: translateX(2px);
+}
+
+@media (max-width: 768px) {
+    .documents-table {
+        font-size: 0.9rem;
+    }
+    
+    th, td {
+        padding: 0.75rem 0.5rem;
+    }
+}
+</style>
+{% endblock %}

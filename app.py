@@ -202,6 +202,253 @@ def profile():
     db.close()
     return render_template('profile.html', user=user)
 
+@app.route('/projects', methods=['GET'])
+@login_required
+def projects_list():
+    """List all projects with filtering and search"""
+    db = get_db()
+    
+    # Get filter parameters
+    status_filter = request.args.get('status', '')
+    search_query = request.args.get('search', '').strip()
+    sort_by = request.args.get('sort', 'created_desc')  # created_desc, created_asc, name_asc, name_desc
+    
+    # Build query
+    query = '''
+        SELECT p.*, u.username as owner_name,
+               COUNT(DISTINCT t.id) as task_count,
+               COUNT(DISTINCT d.id) as document_count,
+               COUNT(DISTINCT CASE WHEN t.status != 'completed' THEN t.id END) as active_tasks
+        FROM projects p
+        LEFT JOIN users u ON p.owner_id = u.id
+        LEFT JOIN tasks t ON p.id = t.project_id
+        LEFT JOIN documents d ON p.id = d.project_id
+        WHERE p.owner_id = ? OR p.id IN (
+            SELECT project_id FROM project_members WHERE user_id = ?
+        )
+    '''
+    
+    params = [session['user_id'], session['user_id']]
+    
+    # Apply filters
+    if status_filter:
+        query += ' AND p.status = ?'
+        params.append(status_filter)
+    
+    if search_query:
+        query += ' AND (p.name LIKE ? OR p.description LIKE ?)'
+        search_pattern = f'%{search_query}%'
+        params.extend([search_pattern, search_pattern])
+    
+    query += ' GROUP BY p.id'
+    
+    # Apply sorting
+    if sort_by == 'created_desc':
+        query += ' ORDER BY p.created_at DESC'
+    elif sort_by == 'created_asc':
+        query += ' ORDER BY p.created_at ASC'
+    elif sort_by == 'name_asc':
+        query += ' ORDER BY p.name ASC'
+    elif sort_by == 'name_desc':
+        query += ' ORDER BY p.name DESC'
+    
+    projects = db.execute(query, params).fetchall()
+    
+    # Get statistics
+    stats = db.execute('''
+        SELECT 
+            COUNT(*) as total,
+            SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) as active,
+            SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed,
+            SUM(CASE WHEN status = 'archived' THEN 1 ELSE 0 END) as archived
+        FROM projects
+        WHERE owner_id = ? OR id IN (
+            SELECT project_id FROM project_members WHERE user_id = ?
+        )
+    ''', [session['user_id'], session['user_id']]).fetchone()
+    
+    db.close()
+    
+    return render_template('projects_list.html', 
+                         projects=projects, 
+                         stats=stats,
+                         current_status=status_filter,
+                         search_query=search_query,
+                         sort_by=sort_by)
+
+@app.route('/tasks', methods=['GET'])
+@login_required
+def tasks_list():
+    """List all tasks with filtering and search"""
+    db = get_db()
+    
+    # Get filter parameters
+    status_filter = request.args.get('status', '')
+    priority_filter = request.args.get('priority', '')
+    project_filter = request.args.get('project', '')
+    search_query = request.args.get('search', '').strip()
+    sort_by = request.args.get('sort', 'created_desc')
+    
+    # Build query - using assignee_id from tasks table (single assignee)
+    query = '''
+        SELECT t.*, p.name as project_name, u.username as creator_name,
+               au.username as assignee_name
+        FROM tasks t
+        LEFT JOIN projects p ON t.project_id = p.id
+        LEFT JOIN users u ON t.created_by = u.id
+        LEFT JOIN users au ON t.assignee_id = au.id
+        WHERE (p.owner_id = ? OR p.id IN (
+            SELECT project_id FROM project_members WHERE user_id = ?
+        ) OR t.assignee_id = ?)
+    '''
+    
+    params = [session['user_id'], session['user_id'], session['user_id']]
+    
+    # Apply filters
+    if status_filter:
+        query += ' AND t.status = ?'
+        params.append(status_filter)
+    
+    if priority_filter:
+        query += ' AND t.priority = ?'
+        params.append(priority_filter)
+    
+    if project_filter:
+        query += ' AND t.project_id = ?'
+        params.append(int(project_filter))
+    
+    if search_query:
+        query += ' AND (t.title LIKE ? OR t.description LIKE ?)'
+        search_pattern = f'%{search_query}%'
+        params.extend([search_pattern, search_pattern])
+    
+    # Apply sorting
+    if sort_by == 'created_desc':
+        query += ' ORDER BY t.created_at DESC'
+    elif sort_by == 'created_asc':
+        query += ' ORDER BY t.created_at ASC'
+    elif sort_by == 'priority':
+        query += ' ORDER BY CASE t.priority WHEN "high" THEN 1 WHEN "medium" THEN 2 WHEN "low" THEN 3 END'
+    elif sort_by == 'due_date':
+        query += ' ORDER BY t.due_date ASC NULLS LAST'
+    
+    tasks = db.execute(query, params).fetchall()
+    
+    # Get user's projects for filter dropdown
+    projects = db.execute('''
+        SELECT DISTINCT p.id, p.name
+        FROM projects p
+        WHERE p.owner_id = ? OR p.id IN (
+            SELECT project_id FROM project_members WHERE user_id = ?
+        )
+        ORDER BY p.name
+    ''', [session['user_id'], session['user_id']]).fetchall()
+    
+    # Get statistics
+    stats = db.execute('''
+        SELECT 
+            COUNT(DISTINCT t.id) as total,
+            SUM(CASE WHEN t.status = 'todo' THEN 1 ELSE 0 END) as todo,
+            SUM(CASE WHEN t.status = 'in_progress' THEN 1 ELSE 0 END) as in_progress,
+            SUM(CASE WHEN t.status = 'done' THEN 1 ELSE 0 END) as completed,
+            SUM(CASE WHEN t.priority = 'high' THEN 1 ELSE 0 END) as high_priority
+        FROM tasks t
+        LEFT JOIN projects p ON t.project_id = p.id
+        WHERE (p.owner_id = ? OR p.id IN (
+            SELECT project_id FROM project_members WHERE user_id = ?
+        ) OR t.assignee_id = ?)
+    ''', [session['user_id'], session['user_id'], session['user_id']]).fetchone()
+    
+    db.close()
+    
+    return render_template('tasks_list.html',
+                         tasks=tasks,
+                         projects=projects,
+                         stats=stats,
+                         current_status=status_filter,
+                         current_priority=priority_filter,
+                         current_project=project_filter,
+                         search_query=search_query,
+                         sort_by=sort_by)
+
+@app.route('/documents', methods=['GET'])
+@login_required
+def documents_list():
+    """List all documents with filtering and search"""
+    db = get_db()
+    
+    # Get filter parameters
+    project_filter = request.args.get('project', '')
+    search_query = request.args.get('search', '').strip()
+    sort_by = request.args.get('sort', 'created_desc')
+    
+    # Build query
+    query = '''
+        SELECT d.*, p.name as project_name, u.username as uploader_name
+        FROM documents d
+        LEFT JOIN projects p ON d.project_id = p.id
+        LEFT JOIN users u ON d.uploaded_by = u.id
+        WHERE p.owner_id = ? OR p.id IN (
+            SELECT project_id FROM project_members WHERE user_id = ?
+        )
+    '''
+    
+    params = [session['user_id'], session['user_id']]
+    
+    # Apply filters
+    if project_filter:
+        query += ' AND d.project_id = ?'
+        params.append(int(project_filter))
+    
+    if search_query:
+        query += ' AND (d.filename LIKE ? OR d.extracted_text LIKE ?)'
+        search_pattern = f'%{search_query}%'
+        params.extend([search_pattern, search_pattern])
+    
+    # Apply sorting
+    if sort_by == 'created_desc':
+        query += ' ORDER BY d.uploaded_at DESC'
+    elif sort_by == 'created_asc':
+        query += ' ORDER BY d.uploaded_at ASC'
+    elif sort_by == 'name_asc':
+        query += ' ORDER BY d.filename ASC'
+    elif sort_by == 'name_desc':
+        query += ' ORDER BY d.filename DESC'
+    
+    documents = db.execute(query, params).fetchall()
+    
+    # Get user's projects for filter dropdown
+    projects = db.execute('''
+        SELECT DISTINCT p.id, p.name
+        FROM projects p
+        WHERE p.owner_id = ? OR p.id IN (
+            SELECT project_id FROM project_members WHERE user_id = ?
+        )
+        ORDER BY p.name
+    ''', [session['user_id'], session['user_id']]).fetchall()
+    
+    # Get statistics
+    stats = db.execute('''
+        SELECT 
+            COUNT(*) as total,
+            SUM(file_size) as total_size
+        FROM documents d
+        LEFT JOIN projects p ON d.project_id = p.id
+        WHERE p.owner_id = ? OR p.id IN (
+            SELECT project_id FROM project_members WHERE user_id = ?
+        )
+    ''', [session['user_id'], session['user_id']]).fetchone()
+    
+    db.close()
+    
+    return render_template('documents_list.html',
+                         documents=documents,
+                         projects=projects,
+                         stats=stats,
+                         current_project=project_filter,
+                         search_query=search_query,
+                         sort_by=sort_by)
+
 @app.route('/projects/create', methods=['GET', 'POST'])
 @login_required
 def create_project():

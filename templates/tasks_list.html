@@ -1,0 +1,382 @@
+{% extends "base.html" %}
+
+{% block title %}Úlohy - ProMAT{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="page-header">
+        <h1>✓ Všetky Úlohy</h1>
+        <a href="{{ url_for('dashboard') }}" class="btn btn-secondary">← Späť na Dashboard</a>
+    </div>
+
+    <!-- Statistics Overview -->
+    <div class="stats-overview">
+        <div class="stat-item">
+            <span class="stat-number">{{ stats.total }}</span>
+            <span class="stat-text">Celkom</span>
+        </div>
+        <div class="stat-item">
+            <span class="stat-number">{{ stats.todo }}</span>
+            <span class="stat-text">Na spracovanie</span>
+        </div>
+        <div class="stat-item">
+            <span class="stat-number">{{ stats.in_progress }}</span>
+            <span class="stat-text">Prebieha</span>
+        </div>
+        <div class="stat-item">
+            <span class="stat-number">{{ stats.completed }}</span>
+            <span class="stat-text">Dokončené</span>
+        </div>
+        <div class="stat-item">
+            <span class="stat-number stat-high">{{ stats.high_priority }}</span>
+            <span class="stat-text">Vysoká priorita</span>
+        </div>
+    </div>
+
+    <!-- Filters and Search -->
+    <div class="filters-section">
+        <form method="get" action="{{ url_for('tasks_list') }}" class="filters-form">
+            <div class="filter-group">
+                <label for="search">🔍 Hľadať:</label>
+                <input type="text" 
+                       id="search" 
+                       name="search" 
+                       placeholder="Názov alebo popis úlohy..."
+                       value="{{ search_query }}"
+                       class="form-control">
+            </div>
+
+            <div class="filter-group">
+                <label for="project">Projekt:</label>
+                <select name="project" id="project" class="form-control">
+                    <option value="">Všetky projekty</option>
+                    {% for project in projects %}
+                    <option value="{{ project.id }}" {% if current_project == project.id|string %}selected{% endif %}>
+                        {{ project.name }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="filter-group">
+                <label for="status">Status:</label>
+                <select name="status" id="status" class="form-control">
+                    <option value="">Všetky</option>
+                    <option value="todo" {% if current_status == 'todo' %}selected{% endif %}>Na spracovanie</option>
+                    <option value="in_progress" {% if current_status == 'in_progress' %}selected{% endif %}>Prebieha</option>
+                    <option value="review" {% if current_status == 'review' %}selected{% endif %}>Na kontrolu</option>
+                    <option value="done" {% if current_status == 'done' %}selected{% endif %}>Dokončené</option>
+                </select>
+            </div>
+
+            <div class="filter-group">
+                <label for="priority">Priorita:</label>
+                <select name="priority" id="priority" class="form-control">
+                    <option value="">Všetky</option>
+                    <option value="low" {% if current_priority == 'low' %}selected{% endif %}>Nízka</option>
+                    <option value="medium" {% if current_priority == 'medium' %}selected{% endif %}>Stredná</option>
+                    <option value="high" {% if current_priority == 'high' %}selected{% endif %}>Vysoká</option>
+                </select>
+            </div>
+
+            <div class="filter-group">
+                <label for="sort">Zoradiť:</label>
+                <select name="sort" id="sort" class="form-control">
+                    <option value="created_desc" {% if sort_by == 'created_desc' %}selected{% endif %}>Najnovšie</option>
+                    <option value="created_asc" {% if sort_by == 'created_asc' %}selected{% endif %}>Najstaršie</option>
+                    <option value="priority" {% if sort_by == 'priority' %}selected{% endif %}>Priorita</option>
+                    <option value="due_date" {% if sort_by == 'due_date' %}selected{% endif %}>Termín</option>
+                </select>
+            </div>
+
+            <button type="submit" class="btn btn-secondary">Filtrovať</button>
+            <a href="{{ url_for('tasks_list') }}" class="btn btn-outline">Vymazať filtre</a>
+        </form>
+    </div>
+
+    <!-- Tasks List -->
+    <div class="tasks-container">
+        {% if tasks %}
+            {% for task in tasks %}
+            <div class="task-card">
+                <div class="task-header">
+                    <div class="task-title-section">
+                        <span class="task-priority priority-{{ task.priority }}">
+                            {% if task.priority == 'high' %}🔴
+                            {% elif task.priority == 'medium' %}🟡
+                            {% else %}🟢{% endif %}
+                        </span>
+                        <h3>{{ task.title }}</h3>
+                    </div>
+                    <span class="task-status status-{{ task.status }}">
+                        {% if task.status == 'todo' %}Na spracovanie
+                        {% elif task.status == 'in_progress' %}Prebieha
+                        {% elif task.status == 'review' %}Na kontrolu
+                        {% elif task.status == 'done' %}Dokončené
+                        {% endif %}
+                    </span>
+                </div>
+
+                <p class="task-description">
+                    {{ task.description or 'Bez popisu' }}
+                </p>
+
+                <div class="task-meta">
+                    <div class="meta-item">
+                        <span class="icon">📁</span>
+                        <span>{{ task.project_name }}</span>
+                    </div>
+                    {% if task.assignee_name %}
+                    <div class="meta-item">
+                        <span class="icon">👤</span>
+                        <span>{{ task.assignee_name }}</span>
+                    </div>
+                    {% endif %}
+                    {% if task.due_date %}
+                    <div class="meta-item">
+                        <span class="icon">📅</span>
+                        <span>{{ task.due_date[:10] }}</span>
+                    </div>
+                    {% endif %}
+                    <div class="meta-item">
+                        <span class="icon">📅</span>
+                        <small>Vytvorené: {{ task.created_at[:10] }}</small>
+                    </div>
+                </div>
+
+                <div class="task-footer">
+                    <a href="{{ url_for('project_detail', project_id=task.project_id) }}" 
+                       class="btn btn-sm btn-outline">
+                        Prejsť na projekt
+                    </a>
+                </div>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="empty-state">
+                <div class="empty-icon">✓</div>
+                <h3>Žiadne úlohy</h3>
+                <p>
+                    {% if search_query or current_status or current_priority or current_project %}
+                        Nenašli sa žiadne úlohy zodpovedajúce filtrom.
+                    {% else %}
+                        Zatiaľ nemáte žiadne úlohy. Vytvorte projekt a pridajte úlohy.
+                    {% endif %}
+                </p>
+                {% if search_query or current_status or current_priority or current_project %}
+                    <a href="{{ url_for('tasks_list') }}" class="btn btn-secondary">Vymazať filtre</a>
+                {% endif %}
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<style>
+.page-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 2rem;
+}
+
+.stats-overview {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 1rem;
+    margin-bottom: 2rem;
+    padding: 1.5rem;
+    background: white;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+.stat-item {
+    text-align: center;
+    padding: 1rem;
+}
+
+.stat-number {
+    display: block;
+    font-size: 2rem;
+    font-weight: bold;
+    color: #4285f4;
+}
+
+.stat-high {
+    color: #dc3545;
+}
+
+.stat-text {
+    display: block;
+    color: #666;
+    margin-top: 0.5rem;
+}
+
+.filters-section {
+    background: white;
+    padding: 1.5rem;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    margin-bottom: 2rem;
+}
+
+.filters-form {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+    align-items: flex-end;
+}
+
+.filter-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    flex: 1;
+    min-width: 180px;
+}
+
+.filter-group label {
+    font-weight: 500;
+    color: #333;
+}
+
+.tasks-container {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.task-card {
+    background: white;
+    border-radius: 12px;
+    padding: 1.5rem;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.task-card:hover {
+    transform: translateX(4px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+}
+
+.task-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: start;
+    margin-bottom: 1rem;
+}
+
+.task-title-section {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex: 1;
+}
+
+.task-priority {
+    font-size: 1.25rem;
+}
+
+.task-card h3 {
+    margin: 0;
+    color: #333;
+    font-size: 1.25rem;
+}
+
+.task-status {
+    padding: 0.35rem 0.75rem;
+    border-radius: 20px;
+    font-size: 0.85rem;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.status-todo {
+    background: #fff3cd;
+    color: #856404;
+}
+
+.status-in_progress {
+    background: #cfe2ff;
+    color: #084298;
+}
+
+.status-review {
+    background: #fff3cd;
+    color: #856404;
+}
+
+.status-done {
+    background: #d1e7dd;
+    color: #0f5132;
+}
+
+.task-description {
+    color: #666;
+    margin: 1rem 0;
+    line-height: 1.5;
+}
+
+.task-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.5rem;
+    margin: 1rem 0;
+    padding: 1rem 0;
+    border-top: 1px solid #eee;
+}
+
+.meta-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: #666;
+    font-size: 0.9rem;
+}
+
+.meta-item .icon {
+    font-size: 1rem;
+}
+
+.task-footer {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid #eee;
+}
+
+.empty-state {
+    text-align: center;
+    padding: 4rem 2rem;
+    background: white;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+.empty-icon {
+    font-size: 4rem;
+    margin-bottom: 1rem;
+}
+
+.empty-state h3 {
+    color: #333;
+    margin-bottom: 0.5rem;
+}
+
+.empty-state p {
+    color: #666;
+    margin-bottom: 1.5rem;
+}
+
+.btn-outline {
+    background: white;
+    color: #4285f4;
+    border: 1px solid #4285f4;
+}
+
+.btn-outline:hover {
+    background: #f8f9fa;
+}
+</style>
+{% endblock %}

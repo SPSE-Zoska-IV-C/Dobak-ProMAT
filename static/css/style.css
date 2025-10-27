@@ -390,6 +390,26 @@ body {
     gap: 1rem;
 }
 
+.stat-card-link {
+    text-decoration: none;
+    color: inherit;
+    transition: all 0.3s ease;
+    cursor: pointer;
+}
+
+.stat-card-link:hover {
+    transform: translateY(-4px);
+    box-shadow: var(--shadow-lg);
+}
+
+.stat-card-link:hover .stat-icon {
+    background: rgba(59, 130, 246, 0.2);
+}
+
+.stat-card-link:hover .stat-value {
+    color: var(--primary-hover);
+}
+
 .stat-icon {
     font-size: 2.5rem;
     width: 60px;
