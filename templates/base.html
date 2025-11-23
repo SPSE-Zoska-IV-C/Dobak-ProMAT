@@ -57,6 +57,7 @@
             <div class="nav-menu">
                 {% if session.user_id %}
                     <a href="{{ url_for('dashboard') }}" class="nav-link">Dashboard</a>
+                    <a href="{{ url_for('calendar_view') }}" class="nav-link">Kalendár</a>
                     <a href="{{ url_for('profile') }}" class="nav-link">Profil</a>
                     <a href="{{ url_for('settings') }}" class="nav-link">⚙️ Nastavenia</a>
                     <a href="{{ url_for('logout') }}" class="nav-link">Odhlásiť sa</a>

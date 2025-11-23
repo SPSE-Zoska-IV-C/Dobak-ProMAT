@@ -9,6 +9,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from functools import wraps
 import sqlite3
 from datetime import datetime
+import calendar
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'dev-secret-key-change-in-production')
@@ -1423,7 +1424,6 @@ def list_tasks(project_id):
             FROM task_assignees ta
             JOIN users u ON ta.user_id = u.id
             WHERE ta.task_id = ?
-            ORDER BY ta.assigned_at
         ''', (task['id'],)).fetchall()
         task_dict['assignees'] = [dict(a) for a in assignees]
         
@@ -1927,6 +1927,129 @@ def save_task_checklist(project_id, task_id):
     except Exception as e:
         conn.rollback()
         return jsonify({'error': str(e)}), 500
+
+@app.route('/calendar')
+@login_required
+def calendar_view():
+    """Calendar view of tasks"""
+    db = get_db()
+    
+    # Get current date info
+    now = datetime.now()
+    try:
+        year = int(request.args.get('year', now.year))
+        month = int(request.args.get('month', now.month))
+    except ValueError:
+        year = now.year
+        month = now.month
+        
+    # Calculate prev/next month
+    if month == 1:
+        prev_month = 12
+        prev_year = year - 1
+    else:
+        prev_month = month - 1
+        prev_year = year
+        
+    if month == 12:
+        next_month = 1
+        next_year = year + 1
+    else:
+        next_month = month + 1
+        next_year = year
+        
+    # Get filters
+    project_id = request.args.get('project_id')
+    status = request.args.get('status')
+    assignee_id = request.args.get('assignee_id')
+    
+    # Build query
+    query = '''
+        SELECT t.*, p.name as project_name
+        FROM tasks t
+        JOIN projects p ON t.project_id = p.id
+        LEFT JOIN project_members pm ON p.id = pm.project_id
+        WHERE (p.owner_id = ? OR pm.user_id = ?)
+        AND t.due_date IS NOT NULL
+        AND strftime('%Y-%m', t.due_date) = ?
+    '''
+    params = [session['user_id'], session['user_id'], f'{year:04d}-{month:02d}']
+    
+    if project_id:
+        query += ' AND t.project_id = ?'
+        params.append(project_id)
+        
+    if status:
+        query += ' AND t.status = ?'
+        params.append(status)
+        
+    if assignee_id:
+        query += ' AND t.assignee_id = ?'
+        params.append(assignee_id)
+        
+    query += ' ORDER BY t.due_date'
+    
+    tasks = db.execute(query, params).fetchall()
+    
+    # Organize tasks by day
+    tasks_by_date = {}
+    for task in tasks:
+        # Assuming due_date is 'YYYY-MM-DD' or 'YYYY-MM-DD HH:MM:SS'
+        day = int(task['due_date'][8:10])
+        if day not in tasks_by_date:
+            tasks_by_date[day] = []
+        tasks_by_date[day].append(task)
+        
+    # Get projects for filter
+    projects = db.execute('''
+        SELECT DISTINCT p.id, p.name
+        FROM projects p
+        LEFT JOIN project_members pm ON p.id = pm.project_id
+        WHERE p.owner_id = ? OR pm.user_id = ?
+        ORDER BY p.name
+    ''', (session['user_id'], session['user_id'])).fetchall()
+    
+    # Get users for filter (all users involved in user's projects)
+    users = db.execute('''
+        SELECT DISTINCT u.id, u.full_name
+        FROM users u
+        JOIN project_members pm ON u.id = pm.user_id
+        JOIN projects p ON pm.project_id = p.id
+        LEFT JOIN project_members pm2 ON p.id = pm2.project_id
+        WHERE p.owner_id = ? OR pm2.user_id = ?
+        ORDER BY u.full_name
+    ''', (session['user_id'], session['user_id'])).fetchall()
+    
+    db.close()
+    
+    # Generate calendar matrix
+    cal = calendar.monthcalendar(year, month)
+    
+    month_names = {
+        1: 'Január', 2: 'Február', 3: 'Marec', 4: 'Apríl',
+        5: 'Máj', 6: 'Jún', 7: 'Júl', 8: 'August',
+        9: 'September', 10: 'Október', 11: 'November', 12: 'December'
+    }
+    
+    return render_template('calendar.html',
+                         calendar_matrix=cal,
+                         tasks_by_date=tasks_by_date,
+                         current_year=year,
+                         current_month=month,
+                         month_name=month_names[month],
+                         prev_year=prev_year,
+                         prev_month=prev_month,
+                         next_year=next_year,
+                         next_month=next_month,
+                         projects=projects,
+                         users=users,
+                         filters={
+                             'project_id': project_id,
+                             'status': status,
+                             'assignee_id': assignee_id
+                         },
+                         current_day=now.day,
+                         is_current_month=(year == now.year and month == now.month))
 
 # CLI command to initialize database
 @app.cli.command('init-db')
