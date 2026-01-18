@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}ProMAT{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script>
+        // Initialize theme before page renders to prevent flash
+        (function() {
+            const theme = localStorage.getItem('theme') || 'light';
+            
+            function applyTheme(theme) {
+                // Wait for DOM to be ready
+                function setThemeClass() {
+                    const body = document.body;
+                    if (theme === 'dark') {
+                        body.classList.add('dark-mode');
+                    } else if (theme === 'light') {
+                        body.classList.remove('dark-mode');
+                    } else if (theme === 'auto') {
+                        // Auto: use system preference
+                        if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+                            body.classList.add('dark-mode');
+                        } else {
+                            body.classList.remove('dark-mode');
+                        }
+                    }
+                }
+                
+                // Apply immediately if body exists, otherwise wait for DOMContentLoaded
+                if (document.body) {
+                    setThemeClass();
+                } else {
+                    document.addEventListener('DOMContentLoaded', setThemeClass);
+                }
+            }
+            
+            applyTheme(theme);
+            
+            // Listen for system theme changes when in auto mode
+            window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(e) {
+                const currentTheme = localStorage.getItem('theme') || 'auto';
+                if (currentTheme === 'auto') {
+                    applyTheme('auto');
+                }
+            });
+        })();
+    </script>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="container">
+            <div class="nav-brand">
+                <a href="{{ url_for('index') }}">📊 ProMAT</a>
+            </div>
+            <div class="nav-menu">
+                {% if session.user_id %}
+                    <a href="{{ url_for('dashboard') }}" class="nav-link">Dashboard</a>
+                    <a href="{{ url_for('calendar_view') }}" class="nav-link">Kalendár</a>
+                    <a href="{{ url_for('profile') }}" class="nav-link">Profil</a>
+                    <a href="{{ url_for('settings') }}" class="nav-link">⚙️ Nastavenia</a>
+                    <a href="{{ url_for('logout') }}" class="nav-link">Odhlásiť sa</a>
+                    <span class="nav-user">👤 {{ session.full_name }}</span>
+                {% else %}
+                    <a href="{{ url_for('login') }}" class="nav-link">Prihlásiť sa</a>
+                    <a href="{{ url_for('register') }}" class="nav-link btn-primary">Registrácia</a>
+                {% endif %}
+            </div>
+        </div>
+    </nav>
+
+    <main class="main-content">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                <div class="container">
+                    {% for category, message in messages %}
+                        <div class="alert alert-{{ category }}">
+                            {{ message }}
+                            <button class="alert-close" onclick="this.parentElement.remove()">×</button>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="footer">
+        <div class="container">
+            <p>&copy; 2025 ProMAT - Internal Project Management System</p>
+        </div>
+    </footer>
+
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>

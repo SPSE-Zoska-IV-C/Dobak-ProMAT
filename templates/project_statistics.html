@@ -1,0 +1,475 @@
+{% extends "base.html" %}
+
+{% block title %}{{ project.name }} - Štatistiky - ProMAT{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="page-header">
+        <div>
+            <h1>📈 Štatistiky projektu</h1>
+            <p class="text-muted">{{ project.name }}</p>
+        </div>
+        <div>
+            <a href="{{ url_for('project_detail', project_id=project.id) }}" class="btn btn-secondary">
+                ← Späť na projekt
+            </a>
+        </div>
+    </div>
+
+    <div class="statistics-grid">
+        <!-- Overview Cards -->
+        <div class="stats-section">
+            <h2>📊 Prehľad</h2>
+            <div class="stats-cards">
+                <div class="stat-card">
+                    <div class="stat-icon">✓</div>
+                    <div class="stat-content">
+                        <h3>{{ stats.total_tasks }}</h3>
+                        <p>Celkovo úloh</p>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon">📄</div>
+                    <div class="stat-content">
+                        <h3>{{ stats.total_documents }}</h3>
+                        <p>Dokumentov</p>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon">👥</div>
+                    <div class="stat-content">
+                        <h3>{{ stats.total_members }}</h3>
+                        <p>Členov</p>
+                    </div>
+                </div>
+                <div class="stat-card {% if stats.completion_rate >= 75 %}stat-success{% elif stats.completion_rate >= 50 %}stat-warning{% else %}stat-danger{% endif %}">
+                    <div class="stat-icon">🎯</div>
+                    <div class="stat-content">
+                        <h3>{{ stats.completion_rate }}%</h3>
+                        <p>Miera dokončenia</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Task Statistics -->
+        <div class="stats-section">
+            <h2>✓ Úlohy podľa stavu</h2>
+            <div class="stats-bars">
+                <div class="stat-bar-item">
+                    <span class="stat-label">Todo</span>
+                    <div class="stat-bar">
+                        <div class="stat-bar-fill stat-bar-todo" 
+                             style="width: {% if stats.total_tasks > 0 %}{{ (stats.tasks_by_status.get('todo', 0) / stats.total_tasks * 100)|round }}%{% else %}0%{% endif %}">
+                        </div>
+                    </div>
+                    <span class="stat-value">{{ stats.tasks_by_status.get('todo', 0) }}</span>
+                </div>
+                <div class="stat-bar-item">
+                    <span class="stat-label">V procese</span>
+                    <div class="stat-bar">
+                        <div class="stat-bar-fill stat-bar-in-progress" 
+                             style="width: {% if stats.total_tasks > 0 %}{{ (stats.tasks_by_status.get('in_progress', 0) / stats.total_tasks * 100)|round }}%{% else %}0%{% endif %}">
+                        </div>
+                    </div>
+                    <span class="stat-value">{{ stats.tasks_by_status.get('in_progress', 0) }}</span>
+                </div>
+                <div class="stat-bar-item">
+                    <span class="stat-label">Review</span>
+                    <div class="stat-bar">
+                        <div class="stat-bar-fill stat-bar-review" 
+                             style="width: {% if stats.total_tasks > 0 %}{{ (stats.tasks_by_status.get('review', 0) / stats.total_tasks * 100)|round }}%{% else %}0%{% endif %}">
+                        </div>
+                    </div>
+                    <span class="stat-value">{{ stats.tasks_by_status.get('review', 0) }}</span>
+                </div>
+                <div class="stat-bar-item">
+                    <span class="stat-label">Hotovo</span>
+                    <div class="stat-bar">
+                        <div class="stat-bar-fill stat-bar-done" 
+                             style="width: {% if stats.total_tasks > 0 %}{{ (stats.tasks_by_status.get('done', 0) / stats.total_tasks * 100)|round }}%{% else %}0%{% endif %}">
+                        </div>
+                    </div>
+                    <span class="stat-value">{{ stats.tasks_by_status.get('done', 0) }}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Priority Statistics -->
+        <div class="stats-section">
+            <h2>🎯 Úlohy podľa priority</h2>
+            <div class="stats-bars">
+                <div class="stat-bar-item">
+                    <span class="stat-label">🔴 Urgentné</span>
+                    <div class="stat-bar">
+                        <div class="stat-bar-fill stat-bar-urgent" 
+                             style="width: {% if stats.total_tasks > 0 %}{{ (stats.tasks_by_priority.get('urgent', 0) / stats.total_tasks * 100)|round }}%{% else %}0%{% endif %}">
+                        </div>
+                    </div>
+                    <span class="stat-value">{{ stats.tasks_by_priority.get('urgent', 0) }}</span>
+                </div>
+                <div class="stat-bar-item">
+                    <span class="stat-label">🟠 Vysoká</span>
+                    <div class="stat-bar">
+                        <div class="stat-bar-fill stat-bar-high" 
+                             style="width: {% if stats.total_tasks > 0 %}{{ (stats.tasks_by_priority.get('high', 0) / stats.total_tasks * 100)|round }}%{% else %}0%{% endif %}">
+                        </div>
+                    </div>
+                    <span class="stat-value">{{ stats.tasks_by_priority.get('high', 0) }}</span>
+                </div>
+                <div class="stat-bar-item">
+                    <span class="stat-label">🟡 Stredná</span>
+                    <div class="stat-bar">
+                        <div class="stat-bar-fill stat-bar-medium" 
+                             style="width: {% if stats.total_tasks > 0 %}{{ (stats.tasks_by_priority.get('medium', 0) / stats.total_tasks * 100)|round }}%{% else %}0%{% endif %}">
+                        </div>
+                    </div>
+                    <span class="stat-value">{{ stats.tasks_by_priority.get('medium', 0) }}</span>
+                </div>
+                <div class="stat-bar-item">
+                    <span class="stat-label">🟢 Nízka</span>
+                    <div class="stat-bar">
+                        <div class="stat-bar-fill stat-bar-low" 
+                             style="width: {% if stats.total_tasks > 0 %}{{ (stats.tasks_by_priority.get('low', 0) / stats.total_tasks * 100)|round }}%{% else %}0%{% endif %}">
+                        </div>
+                    </div>
+                    <span class="stat-value">{{ stats.tasks_by_priority.get('low', 0) }}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Assignment & Alerts -->
+        <div class="stats-section">
+            <h2>⚠️ Upozornenia</h2>
+            <div class="alert-cards">
+                {% if stats.overdue_tasks > 0 %}
+                <div class="alert-card alert-danger">
+                    <div class="alert-icon">⚠️</div>
+                    <div class="alert-content">
+                        <h3>{{ stats.overdue_tasks }}</h3>
+                        <p>Po termíne</p>
+                    </div>
+                </div>
+                {% endif %}
+                
+                <div class="alert-card {% if stats.unassigned_tasks > 5 %}alert-warning{% else %}alert-info{% endif %}">
+                    <div class="alert-icon">👤</div>
+                    <div class="alert-content">
+                        <h3>{{ stats.unassigned_tasks }}</h3>
+                        <p>Nepriradené úlohy</p>
+                    </div>
+                </div>
+                
+                <div class="alert-card alert-info">
+                    <div class="alert-icon">📊</div>
+                    <div class="alert-content">
+                        <h3>{{ stats.activity_last_7_days }}</h3>
+                        <p>Aktivít za 7 dní</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Top Contributors -->
+        {% if stats.top_contributors %}
+        <div class="stats-section">
+            <h2>🏆 Top prispievatelia</h2>
+            <div class="contributors-list">
+                {% for contributor in stats.top_contributors %}
+                <div class="contributor-item">
+                    <div class="contributor-rank">{{ loop.index }}</div>
+                    <div class="contributor-info">
+                        <strong>{{ contributor.full_name }}</strong>
+                        <span class="text-muted">@{{ contributor.username }}</span>
+                    </div>
+                    <div class="contributor-stats">
+                        <span class="badge badge-primary">{{ contributor.task_count }} úloh</span>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Document Statistics -->
+        <div class="stats-section">
+            <h2>📄 Dokumenty</h2>
+            <div class="stats-info">
+                <div class="info-item">
+                    <span class="info-label">Celková veľkosť:</span>
+                    <span class="info-value">
+                        {% if stats.total_document_size < 1024 %}
+                            {{ stats.total_document_size }} B
+                        {% elif stats.total_document_size < 1048576 %}
+                            {{ (stats.total_document_size / 1024)|round(2) }} KB
+                        {% else %}
+                            {{ (stats.total_document_size / 1048576)|round(2) }} MB
+                        {% endif %}
+                    </span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Priemerná veľkosť:</span>
+                    <span class="info-value">
+                        {% if stats.total_documents > 0 %}
+                            {% set avg_size = stats.total_document_size / stats.total_documents %}
+                            {% if avg_size < 1024 %}
+                                {{ avg_size|round(2) }} B
+                            {% elif avg_size < 1048576 %}
+                                {{ (avg_size / 1024)|round(2) }} KB
+                            {% else %}
+                                {{ (avg_size / 1048576)|round(2) }} MB
+                            {% endif %}
+                        {% else %}
+                            N/A
+                        {% endif %}
+                    </span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+.statistics-grid {
+    display: grid;
+    gap: 2rem;
+    max-width: 1200px;
+    margin: 2rem auto;
+}
+
+.stats-section {
+    background: white;
+    padding: 2rem;
+    border-radius: 8px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+.stats-section h2 {
+    margin: 0 0 1.5rem 0;
+    font-size: 1.5rem;
+    color: #333;
+}
+
+.stats-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1rem;
+}
+
+.stat-card {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.5rem;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    border-radius: 8px;
+    color: white;
+}
+
+.stat-card.stat-success {
+    background: linear-gradient(135deg, #4CAF50 0%, #45a049 100%);
+}
+
+.stat-card.stat-warning {
+    background: linear-gradient(135deg, #FF9800 0%, #F57C00 100%);
+}
+
+.stat-card.stat-danger {
+    background: linear-gradient(135deg, #f44336 0%, #d32f2f 100%);
+}
+
+.stat-icon {
+    font-size: 2.5rem;
+}
+
+.stat-content h3 {
+    margin: 0;
+    font-size: 2rem;
+    font-weight: bold;
+}
+
+.stat-content p {
+    margin: 0.25rem 0 0 0;
+    opacity: 0.9;
+}
+
+.stats-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.stat-bar-item {
+    display: grid;
+    grid-template-columns: 120px 1fr 60px;
+    gap: 1rem;
+    align-items: center;
+}
+
+.stat-label {
+    font-weight: 500;
+}
+
+.stat-bar {
+    height: 30px;
+    background: #e0e0e0;
+    border-radius: 15px;
+    overflow: hidden;
+}
+
+.stat-bar-fill {
+    height: 100%;
+    transition: width 0.3s ease;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 0 10px;
+    color: white;
+    font-weight: bold;
+}
+
+.stat-bar-todo { background: #2196F3; }
+.stat-bar-in-progress { background: #FF9800; }
+.stat-bar-review { background: #9C27B0; }
+.stat-bar-done { background: #4CAF50; }
+.stat-bar-urgent { background: #f44336; }
+.stat-bar-high { background: #FF9800; }
+.stat-bar-medium { background: #FFC107; }
+.stat-bar-low { background: #4CAF50; }
+
+.stat-value {
+    text-align: right;
+    font-weight: bold;
+    color: #666;
+}
+
+.alert-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1rem;
+}
+
+.alert-card {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.5rem;
+    border-radius: 8px;
+    border-left: 4px solid;
+}
+
+.alert-danger {
+    background: #ffebee;
+    border-color: #f44336;
+    color: #c62828;
+}
+
+.alert-warning {
+    background: #fff3e0;
+    border-color: #FF9800;
+    color: #e65100;
+}
+
+.alert-info {
+    background: #e3f2fd;
+    border-color: #2196F3;
+    color: #1565c0;
+}
+
+.alert-icon {
+    font-size: 2rem;
+}
+
+.alert-content h3 {
+    margin: 0;
+    font-size: 1.8rem;
+}
+
+.alert-content p {
+    margin: 0.25rem 0 0 0;
+}
+
+.contributors-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.contributor-item {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1rem;
+    background: #f5f5f5;
+    border-radius: 8px;
+}
+
+.contributor-rank {
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    border-radius: 50%;
+    font-weight: bold;
+    font-size: 1.2rem;
+}
+
+.contributor-info {
+    flex: 1;
+}
+
+.contributor-info strong {
+    display: block;
+}
+
+.contributor-info .text-muted {
+    font-size: 0.9rem;
+    color: #999;
+}
+
+.stats-info {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.info-item {
+    display: flex;
+    justify-content: space-between;
+    padding: 1rem;
+    background: #f5f5f5;
+    border-radius: 8px;
+}
+
+.info-label {
+    font-weight: 500;
+    color: #666;
+}
+
+.info-value {
+    font-weight: bold;
+    color: #333;
+}
+
+.page-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: start;
+    margin-bottom: 2rem;
+    padding-bottom: 1rem;
+    border-bottom: 2px solid #e0e0e0;
+}
+
+.page-header h1 {
+    margin: 0;
+    font-size: 2rem;
+}
+
+.page-header .text-muted {
+    margin: 0.5rem 0 0 0;
+}
+</style>
+{% endblock %}

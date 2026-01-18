@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - ProMAT{% endblock %}
+
+{% block content %}
+<div class="dashboard">
+    <div class="container">
+        <div class="dashboard-header">
+            <h1>Dashboard</h1>
+            <div class="dashboard-actions">
+                <a href="{{ url_for('create_project') }}" class="btn btn-primary">
+                    ➕ Nový Projekt
+                </a>
+            </div>
+        </div>
+
+        <!-- Statistics Cards -->
+        <div class="stats-grid">
+            <a href="{{ url_for('projects_list') }}" class="stat-card stat-card-link">
+                <div class="stat-icon">📁</div>
+                <div class="stat-content">
+                    <div class="stat-value">{{ stats.total_projects }}</div>
+                    <div class="stat-label">Projekty</div>
+                </div>
+            </a>
+            <a href="{{ url_for('tasks_list') }}" class="stat-card stat-card-link">
+                <div class="stat-icon">✓</div>
+                <div class="stat-content">
+                    <div class="stat-value">{{ stats.total_tasks }}</div>
+                    <div class="stat-label">Úlohy</div>
+                </div>
+            </a>
+            <a href="{{ url_for('tasks_list', status='todo') }}" class="stat-card stat-card-link">
+                <div class="stat-icon">⏳</div>
+                <div class="stat-content">
+                    <div class="stat-value">{{ stats.pending_tasks }}</div>
+                    <div class="stat-label">Aktívne Úlohy</div>
+                </div>
+            </a>
+            <a href="{{ url_for('documents_list') }}" class="stat-card stat-card-link">
+                <div class="stat-icon">📄</div>
+                <div class="stat-content">
+                    <div class="stat-value">{{ stats.total_documents }}</div>
+                    <div class="stat-label">Dokumenty</div>
+                </div>
+            </a>
+        </div>
+
+        <div class="dashboard-grid">
+            <!-- Projects Section -->
+            <div class="dashboard-section">
+                <div class="section-header">
+                    <h2>Moje Projekty</h2>
+                </div>
+                <div class="projects-list">
+                    {% if projects %}
+                        {% for project in projects %}
+                        <div class="project-card">
+                            <div class="project-header">
+                                <h3>{{ project.name }}</h3>
+                                <span class="badge badge-{{ project.status }}">{{ project.status }}</span>
+                            </div>
+                            <p class="project-description">
+                                {{ project.description or 'Bez popisu' }}
+                            </p>
+                            <div class="project-meta">
+                                <span>📋 {{ project.task_count }} úloh</span>
+                                <span>📄 {{ project.document_count }} dokumentov</span>
+                            </div>
+                            <div class="project-footer">
+                                <small>Vytvorené: {{ project.created_at[:10] }}</small>
+                                <a href="{{ url_for('project_detail', project_id=project.id) }}" 
+                                   class="btn btn-sm btn-secondary">
+                                    Otvoriť
+                                </a>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                        <div class="empty-state">
+                            <div class="empty-icon">📂</div>
+                            <h3>Žiadne projekty</h3>
+                            <p>Vytvorte svoj prvý projekt kliknutím na tlačidlo "Nový Projekt"</p>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Recent Tasks Section -->
+            <div class="dashboard-section">
+                <div class="section-header">
+                    <h2>Nedávne Úlohy</h2>
+                </div>
+                <div class="tasks-list">
+                    {% if recent_tasks %}
+                        {% for task in recent_tasks %}
+                        <div class="task-item">
+                            <div class="task-status status-{{ task.status }}"></div>
+                            <div class="task-content">
+                                <h4>{{ task.title }}</h4>
+                                <p class="task-project">{{ task.project_name }}</p>
+                            </div>
+                            <div class="task-meta">
+                                <span class="badge badge-priority-{{ task.priority }}">
+                                    {{ task.priority }}
+                                </span>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                        <div class="empty-state">
+                            <div class="empty-icon">✓</div>
+                            <h3>Žiadne úlohy</h3>
+                            <p>Momentálne nemáte priradené žiadne úlohy</p>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

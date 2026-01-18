@@ -1,0 +1,2222 @@
+{% extends "base.html" %}
+
+{% block title %}{{ project.name }} - ProMAT{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="project-detail-header">
+        <div class="project-header-info">
+            <h1>{{ project.name }}</h1>
+            <div class="project-meta-info">
+                <span class="badge badge-{{ project.status }}">{{ project.status }}</span>
+                <span class="meta-item">👤 Vlastník: {{ project.owner_name }}</span>
+                <span class="meta-item">📅 Vytvorené: {{ project.created_at[:10] }}</span>
+            </div>
+            {% if project.description %}
+            <p class="project-description">{{ project.description }}</p>
+            {% endif %}
+        </div>
+        <div class="project-header-actions">
+            {% if is_owner %}
+            <a href="{{ url_for('project_statistics', project_id=project.id) }}" class="btn btn-info">
+                📈 Štatistiky
+            </a>
+            <a href="{{ url_for('project_activity', project_id=project.id) }}" class="btn btn-info">
+                📊 Aktivita
+            </a>
+            {% if project.status == 'active' %}
+            <form action="{{ url_for('archive_project', project_id=project.id) }}" method="POST" style="display: inline;">
+                <button type="submit" class="btn btn-warning" onclick="return confirm('Archivovať tento projekt?')">
+                    📦 Archivovať
+                </button>
+            </form>
+            {% elif project.status == 'archived' %}
+            <form action="{{ url_for('restore_project', project_id=project.id) }}" method="POST" style="display: inline;">
+                <button type="submit" class="btn btn-success">
+                    🔄 Obnoviť
+                </button>
+            </form>
+            {% endif %}
+            <a href="{{ url_for('edit_project', project_id=project.id) }}" class="btn btn-secondary">
+                ✎ Upraviť
+            </a>
+            <button onclick="deleteProject()" class="btn btn-danger">
+                🗑 Vymazať
+            </button>
+            {% else %}
+            <a href="{{ url_for('project_statistics', project_id=project.id) }}" class="btn btn-info">
+                📈 Štatistiky
+            </a>
+            <a href="{{ url_for('project_activity', project_id=project.id) }}" class="btn btn-info">
+                📊 Aktivita
+            </a>
+            {% endif %}
+            <a href="{{ url_for('dashboard') }}" class="btn btn-secondary">
+                ← Späť
+            </a>
+        </div>
+    </div>
+
+    <div class="project-tabs">
+        <button class="tab-btn active" onclick="showTab('tasks')">
+            ✓ Úlohy ({{ tasks|length }})
+        </button>
+        <button class="tab-btn" onclick="showTab('documents')">
+            📄 Dokumenty ({{ documents|length }})
+        </button>
+        <button class="tab-btn" onclick="showTab('members')">
+            👥 Členovia ({{ members|length + 1 }})
+        </button>
+    </div>
+
+    <!-- Tasks Tab -->
+    <div id="tasks-tab" class="tab-content active">
+        <div class="section-header">
+            <h2>Úlohy</h2>
+            {% if is_owner or user_role in ['manager', 'contributor'] %}
+            <button class="btn btn-primary" onclick="showCreateTaskModal()">
+                ➕ Nová Úloha
+            </button>
+            {% endif %}
+        </div>
+
+        {% if tasks %}
+        <div class="tasks-kanban">
+            <div class="kanban-column">
+                <h3>Todo</h3>
+                {% for task in tasks if task.status == 'todo' %}
+                <div class="task-card" data-task-id="{{ task.id }}" 
+                     data-task-title="{{ task.title }}"
+                     data-task-description="{{ task.description or '' }}"
+                     data-task-status="{{ task.status }}"
+                     data-task-priority="{{ task.priority }}"
+                     data-task-assignees="{{ task.assignee_ids|join(',') }}"
+                     data-task-due="{{ task.due_date or '' }}"
+                     onclick="showTaskDetail(this)" style="cursor: pointer;">
+                    <div class="task-card-header">
+                        <h4>{{ task.title }}</h4>
+                        <div class="task-actions">
+                            <span class="badge badge-priority-{{ task.priority }}">{{ task.priority }}</span>
+                            {% if is_owner or user_role in ['manager', 'contributor'] %}
+                            <button class="btn-icon" onclick="event.stopPropagation(); editTaskFromCard(this)" title="Upraviť">✎</button>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% if task.description %}
+                    <p>{{ task.description[:100] }}{% if task.description|length > 100 %}...{% endif %}</p>
+                    {% endif %}
+                    <div class="task-card-footer">
+                        {% if task.assignees %}
+                        <div class="task-assignees">
+                            <span class="assignee-label">�</span>
+                            {% for assignee in task.assignees %}
+                            <span class="assignee-badge">{{ assignee.full_name }}</span>
+                            {% endfor %}
+                        </div>
+                        {% else %}
+                        <span class="text-muted">Nepriradené</span>
+                        {% endif %}
+                        {% if task.due_date %}
+                        <span class="task-due-date">📅 {{ task.due_date[:10] }}</span>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+
+            <div class="kanban-column">
+                <h3>In Progress</h3>
+                {% for task in tasks if task.status == 'in_progress' %}
+                <div class="task-card" data-task-id="{{ task.id }}" 
+                     data-task-title="{{ task.title }}"
+                     data-task-description="{{ task.description or '' }}"
+                     data-task-status="{{ task.status }}"
+                     data-task-priority="{{ task.priority }}"
+                     data-task-assignees="{{ task.assignee_ids|join(',') }}"
+                     data-task-due="{{ task.due_date or '' }}">
+                    <div class="task-card-header">
+                        <h4>{{ task.title }}</h4>
+                        <div class="task-actions">
+                            <span class="badge badge-priority-{{ task.priority }}">{{ task.priority }}</span>
+                            {% if is_owner or user_role in ['manager', 'contributor'] %}
+                            <button class="btn-icon" onclick="editTaskFromCard(this)" title="Upraviť">✎</button>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% if task.description %}
+                    <p>{{ task.description[:100] }}{% if task.description|length > 100 %}...{% endif %}</p>
+                    {% endif %}
+                    <div class="task-card-footer">
+                        {% if task.assignees %}
+                        <div class="task-assignees">
+                            <span class="assignee-label">�</span>
+                            {% for assignee in task.assignees %}
+                            <span class="assignee-badge">{{ assignee.full_name }}</span>
+                            {% endfor %}
+                        </div>
+                        {% else %}
+                        <span class="text-muted">Nepriradené</span>
+                        {% endif %}
+                        {% if task.due_date %}
+                        <span class="task-due-date">📅 {{ task.due_date[:10] }}</span>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+
+            <div class="kanban-column">
+                <h3>Review</h3>
+                {% for task in tasks if task.status == 'review' %}
+                <div class="task-card" data-task-id="{{ task.id }}" 
+                     data-task-title="{{ task.title }}"
+                     data-task-description="{{ task.description or '' }}"
+                     data-task-status="{{ task.status }}"
+                     data-task-priority="{{ task.priority }}"
+                     data-task-assignees="{{ task.assignee_ids|join(',') }}"
+                     data-task-due="{{ task.due_date or '' }}">
+                    <div class="task-card-header">
+                        <h4>{{ task.title }}</h4>
+                        <div class="task-actions">
+                            <span class="badge badge-priority-{{ task.priority }}">{{ task.priority }}</span>
+                            {% if is_owner or user_role in ['manager', 'contributor'] %}
+                            <button class="btn-icon" onclick="editTaskFromCard(this)" title="Upraviť">✎</button>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% if task.description %}
+                    <p>{{ task.description[:100] }}{% if task.description|length > 100 %}...{% endif %}</p>
+                    {% endif %}
+                    <div class="task-card-footer">
+                        {% if task.assignees %}
+                        <div class="task-assignees">
+                            <span class="assignee-label">�</span>
+                            {% for assignee in task.assignees %}
+                            <span class="assignee-badge">{{ assignee.full_name }}</span>
+                            {% endfor %}
+                        </div>
+                        {% else %}
+                        <span class="text-muted">Nepriradené</span>
+                        {% endif %}
+                        {% if task.due_date %}
+                        <span class="task-due-date">📅 {{ task.due_date[:10] }}</span>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+
+            <div class="kanban-column">
+                <h3>Done</h3>
+                {% for task in tasks if task.status == 'done' %}
+                <div class="task-card completed" data-task-id="{{ task.id }}" 
+                     data-task-title="{{ task.title }}"
+                     data-task-description="{{ task.description or '' }}"
+                     data-task-status="{{ task.status }}"
+                     data-task-priority="{{ task.priority }}"
+                     data-task-assignees="{{ task.assignee_ids|join(',') }}"
+                     data-task-due="{{ task.due_date or '' }}">
+                    <div class="task-card-header">
+                        <h4>{{ task.title }}</h4>
+                        <div class="task-actions">
+                            <span class="badge badge-priority-{{ task.priority }}">{{ task.priority }}</span>
+                            {% if is_owner or user_role in ['manager', 'contributor'] %}
+                            <button class="btn-icon" onclick="editTaskFromCard(this)" title="Upraviť">✎</button>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% if task.description %}
+                    <p>{{ task.description[:100] }}{% if task.description|length > 100 %}...{% endif %}</p>
+                    {% endif %}
+                    <div class="task-card-footer">
+                        {% if task.assignees %}
+                        <div class="task-assignees">
+                            <span class="assignee-label">�</span>
+                            {% for assignee in task.assignees %}
+                            <span class="assignee-badge">{{ assignee.full_name }}</span>
+                            {% endfor %}
+                        </div>
+                        {% else %}
+                        <span class="text-muted">Nepriradené</span>
+                        {% endif %}
+                        {% if task.due_date %}
+                        <span class="task-due-date">📅 {{ task.due_date[:10] }}</span>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <div class="empty-icon">✓</div>
+            <h3>Žiadne úlohy</h3>
+            <p>Vytvorte prvú úlohu pre tento projekt</p>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Documents Tab -->
+    <div id="documents-tab" class="tab-content">
+        <div class="section-header">
+            <h2>Dokumenty</h2>
+            <div class="section-header-actions">
+                <a href="{{ url_for('project_chat', project_id=project.id) }}" class="btn btn-info">
+                    🤖 AI Chat
+                </a>
+                {% if is_owner or user_role in ['manager', 'contributor'] %}
+                <button class="btn btn-primary" onclick="showUploadDocumentModal()">
+                    ⬆ Nahrať Dokument
+                </button>
+                {% endif %}
+            </div>
+        </div>
+
+        {% if documents %}
+        <div class="documents-list">
+            {% for doc in documents %}
+            <div class="document-item">
+                <div class="document-icon">
+                    {% if doc.mime_type == 'application/pdf' %}📕
+                    {% elif 'word' in doc.mime_type or 'docx' in doc.mime_type %}📘
+                    {% else %}📄{% endif %}
+                </div>
+                <div class="document-info">
+                    <h4>{{ doc.original_filename }}</h4>
+                    <div class="document-meta">
+                        <span>{{ (doc.file_size / 1024) | round(2) }} KB</span>
+                        <span>Nahrál: {{ doc.uploaded_by_name }}</span>
+                        <span>{{ doc.uploaded_at[:10] }}</span>
+                        {% if doc.extracted_text %}
+                        <span class="badge badge-success">✓ Spracované</span>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="document-actions">
+                    <a href="{{ url_for('download_document', project_id=project.id, document_id=doc.id) }}" 
+                       class="btn btn-sm btn-secondary">
+                        ⬇ Stiahnuť
+                    </a>
+                    {% if is_owner or user_role == 'manager' %}
+                    <form action="{{ url_for('delete_document', project_id=project.id, document_id=doc.id) }}" 
+                          method="POST" style="display: inline;"
+                          onsubmit="return confirm('Naozaj chcete vymazať tento dokument?')">
+                        <button type="submit" class="btn btn-sm btn-danger">
+                            🗑 Vymazať
+                        </button>
+                    </form>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <div class="empty-icon">📄</div>
+            <h3>Žiadne dokumenty</h3>
+            <p>Nahrajte dokumenty (PDF, DOCX, TXT) pre použitie s AI chatom</p>
+            {% if is_owner or user_role in ['manager', 'contributor'] %}
+            <button class="btn btn-primary" onclick="showUploadDocumentModal()">
+                ⬆ Nahrať prvý dokument
+            </button>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+
+
+    <!-- Members Tab -->
+    <div id="members-tab" class="tab-content">
+        <div class="section-header">
+            <h2>Členovia Projektu</h2>
+            {% if is_owner %}
+            <button class="btn btn-primary" onclick="showAddMemberModal()">
+                ➕ Pridať Člena
+            </button>
+            {% endif %}
+        </div>
+
+        <div class="members-list">
+            <!-- Owner -->
+            <div class="member-item owner">
+                <div class="member-avatar">{{ project.owner_name[0].upper() }}</div>
+                <div class="member-info">
+                    <h4>{{ project.owner_name }}</h4>
+                    <p>@{{ project.owner_username }}</p>
+                </div>
+                <div class="member-role">
+                    <span class="badge badge-role">Vlastník</span>
+                </div>
+            </div>
+
+            <!-- Other Members -->
+            {% for member in members %}
+            <div class="member-item">
+                <div class="member-avatar">{{ member.full_name[0].upper() }}</div>
+                <div class="member-info">
+                    <h4>{{ member.full_name }}</h4>
+                    <p>@{{ member.username }}</p>
+                </div>
+                <div class="member-role">
+                    {% if is_owner %}
+                    <form method="POST" action="{{ url_for('change_member_role', project_id=project.id, member_id=member.id) }}" 
+                          style="display: inline-flex; gap: 0.5rem; align-items: center;">
+                        <select name="role" class="form-control form-control-sm" onchange="this.form.submit()">
+                            <option value="reader" {% if member.role == 'reader' %}selected{% endif %}>Reader</option>
+                            <option value="contributor" {% if member.role == 'contributor' %}selected{% endif %}>Contributor</option>
+                            <option value="manager" {% if member.role == 'manager' %}selected{% endif %}>Manager</option>
+                        </select>
+                    </form>
+                    <form method="POST" action="{{ url_for('remove_project_member', project_id=project.id, member_id=member.id) }}" 
+                          style="display: inline; margin-left: 0.5rem;" onsubmit="return confirm('Naozaj chcete odstrániť tohto člena?')">
+                        <button type="submit" class="btn btn-sm btn-danger">Odstrániť</button>
+                    </form>
+                    {% else %}
+                    <span class="badge badge-role">{{ member.role }}</span>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<!-- Add Member Modal -->
+{% if is_owner and available_users %}
+<div id="addMemberModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3>Pridať Člena do Projektu</h3>
+            <button class="modal-close" onclick="hideAddMemberModal()">×</button>
+        </div>
+        <form method="POST" action="{{ url_for('add_project_member', project_id=project.id) }}">
+            <div class="form-group">
+                <label for="user_id">Vybrať Používateľa</label>
+                <select name="user_id" id="user_id" class="form-control" required>
+                    <option value="">-- Vyberte používateľa --</option>
+                    {% for user in available_users %}
+                    <option value="{{ user.id }}">{{ user.full_name }} (@{{ user.username }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="role">Rola</label>
+                <select name="role" id="role" class="form-control" required>
+                    <option value="reader">Reader (iba čítanie)</option>
+                    <option value="contributor" selected>Contributor (čítanie + úpravy)</option>
+                    <option value="manager">Manager (plné oprávnenia)</option>
+                </select>
+            </div>
+            <div class="modal-actions">
+                <button type="submit" class="btn btn-primary">Pridať</button>
+                <button type="button" class="btn btn-secondary" onclick="hideAddMemberModal()">Zrušiť</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<!-- Create Task Modal -->
+{% if is_owner or user_role in ['manager', 'contributor'] %}
+<div id="createTaskModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3>Vytvoriť Novú Úlohu</h3>
+            <button class="modal-close" onclick="hideCreateTaskModal()">×</button>
+        </div>
+        <form method="POST" action="{{ url_for('create_task', project_id=project.id) }}">
+            <div class="form-group">
+                <label for="task_title">Názov Úlohy *</label>
+                <input type="text" id="task_title" name="title" class="form-control" 
+                       required minlength="3" placeholder="Zadajte názov úlohy">
+            </div>
+            <div class="form-group">
+                <label for="task_description">Popis</label>
+                <textarea id="task_description" name="description" class="form-control" 
+                          rows="4" placeholder="Popis úlohy (nepovinné)"></textarea>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="task_priority">Priorita</label>
+                    <select id="task_priority" name="priority" class="form-control">
+                        <option value="low">Nízka</option>
+                        <option value="medium" selected>Stredná</option>
+                        <option value="high">Vysoká</option>
+                        <option value="urgent">Urgentná</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="task_assignees">Priradiť Členom (Viacero)</label>
+                    <select id="task_assignees" name="assignee_ids" class="form-control" multiple size="5">
+                        <option value="{{ project.owner_id }}">{{ project.owner_name }}</option>
+                        {% for member in members %}
+                        <option value="{{ member.user_id }}">{{ member.full_name }}</option>
+                        {% endfor %}
+                    </select>
+                    <small class="form-hint">Držte Ctrl/Cmd pre výber viacerých</small>
+                </div>
+            </div>
+            <div class="form-group">
+                <label for="task_due_date">Termín</label>
+                <input type="date" id="task_due_date" name="due_date" class="form-control">
+            </div>
+            <div class="modal-actions">
+                <button type="submit" class="btn btn-primary">Vytvoriť Úlohu</button>
+                <button type="button" class="btn btn-secondary" onclick="hideCreateTaskModal()">Zrušiť</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Edit Task Modal -->
+<div id="editTaskModal" class="modal">
+    <div class="modal-content modal-edit-task">
+        <div class="modal-header">
+            <div class="modal-title">
+                <span class="modal-icon">✏️</span>
+                <h3>Upraviť Úlohu</h3>
+            </div>
+            <button class="modal-close" onclick="hideEditTaskModal()" title="Zavrieť">×</button>
+        </div>
+        <form id="editTaskForm" method="POST" onsubmit="prepareChecklistSubmission(event)">
+            <input type="hidden" id="checklist_data" name="checklist_data" value="">
+            <div class="modal-body-edit">
+                <!-- Title -->
+                <div class="form-group-enhanced">
+                    <label for="edit_task_title" class="form-label-required">
+                        <span class="label-icon">📝</span>
+                        Názov Úlohy
+                    </label>
+                    <input type="text" id="edit_task_title" name="title" 
+                           class="form-control-enhanced" 
+                           placeholder="Zadajte názov úlohy..."
+                           required minlength="3">
+                </div>
+
+                <!-- Description -->
+                <div class="form-group-enhanced">
+                    <label for="edit_task_description" class="form-label">
+                        <span class="label-icon">📄</span>
+                        Popis
+                    </label>
+                    <textarea id="edit_task_description" name="description" 
+                              class="form-control-enhanced" 
+                              rows="4"
+                              placeholder="Zadajte popis úlohy..."></textarea>
+                </div>
+
+                <!-- Status & Priority Row -->
+                <div class="form-row-enhanced">
+                    <div class="form-group-enhanced">
+                        <label for="edit_task_status" class="form-label">
+                            <span class="label-icon">📊</span>
+                            Stav
+                        </label>
+                        <select id="edit_task_status" name="status" class="form-control-enhanced select-styled">
+                            <option value="todo">📝 Todo</option>
+                            <option value="in_progress">⚡ In Progress</option>
+                            <option value="review">🔍 Review</option>
+                            <option value="done">✅ Done</option>
+                        </select>
+                    </div>
+                    <div class="form-group-enhanced">
+                        <label for="edit_task_priority" class="form-label">
+                            <span class="label-icon">🎯</span>
+                            Priorita
+                        </label>
+                        <select id="edit_task_priority" name="priority" class="form-control-enhanced select-styled">
+                            <option value="low">🟢 Nízka</option>
+                            <option value="medium">🟡 Stredná</option>
+                            <option value="high">🟠 Vysoká</option>
+                            <option value="urgent">🔴 Urgentná</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Assignees -->
+                <div class="form-group-enhanced">
+                    <label class="form-label">
+                        <span class="label-icon">👥</span>
+                        Priradiť Členom (Viacero)
+                    </label>
+                    <div class="assignee-selector">
+                        <input type="text" id="assignee_search" class="form-control-enhanced" 
+                               placeholder="🔍 Vyhľadať člena..." 
+                               onkeyup="filterAssignees()">
+                        <div class="assignee-list" id="assignee_list">
+                            <label class="assignee-option">
+                                <input type="checkbox" name="assignee_ids" value="{{ project.owner_id }}" 
+                                       data-name="{{ project.owner_name }}">
+                                <span class="assignee-name">
+                                    <span class="assignee-avatar">👤</span>
+                                    {{ project.owner_name }}
+                                    <span class="badge-owner">Owner</span>
+                                </span>
+                            </label>
+                            {% for member in members %}
+                            <label class="assignee-option">
+                                <input type="checkbox" name="assignee_ids" value="{{ member.user_id }}"
+                                       data-name="{{ member.full_name }}">
+                                <span class="assignee-name">
+                                    <span class="assignee-avatar">👤</span>
+                                    {{ member.full_name }}
+                                    <span class="badge-role badge-role-{{ member.role }}">{{ member.role }}</span>
+                                </span>
+                            </label>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Checklist -->
+                <div class="form-group-enhanced">
+                    <label class="form-label">
+                        <span class="label-icon">☑️</span>
+                        Kontrolný Zoznam
+                    </label>
+                    <div class="checklist-container">
+                        <div id="checklist_items" class="checklist-items">
+                            <!-- Checklist items will be populated here -->
+                        </div>
+                        <div class="checklist-add">
+                            <input type="text" id="new_checklist_item" 
+                                   class="form-control-enhanced" 
+                                   placeholder="➕ Pridať položku do zoznamu..."
+                                   onkeypress="handleChecklistEnter(event)">
+                            <button type="button" class="btn-add-checklist" onclick="addChecklistItem()">
+                                <span class="btn-icon">➕</span>
+                                Pridať
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Due Date -->
+                <div class="form-group-enhanced">
+                    <label for="edit_task_due_date" class="form-label">
+                        <span class="label-icon">📅</span>
+                        Termín
+                    </label>
+                    <input type="date" id="edit_task_due_date" name="due_date" 
+                           class="form-control-enhanced">
+                </div>
+            </div>
+
+            <!-- Modal Footer with Actions -->
+            <div class="modal-footer-enhanced">
+                <div class="footer-actions-left">
+                    <button type="button" class="btn-text-danger" onclick="deleteCurrentTask()">
+                        <span class="btn-icon">🗑️</span>
+                        Vymazať
+                    </button>
+                </div>
+                <div class="footer-actions-right">
+                    <button type="button" class="btn btn-secondary" onclick="hideEditTaskModal()">
+                        Zrušiť
+                    </button>
+                    <button type="submit" class="btn btn-primary btn-submit">
+                        <span class="btn-icon">💾</span>
+                        Uložiť Zmeny
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<!-- Task Detail Modal with Comments -->
+<div id="taskDetailModal" class="modal">
+    <div class="modal-content modal-large">
+        <div class="modal-header">
+            <h3 id="taskDetailTitle">Task Detail</h3>
+            <button class="modal-close" onclick="hideTaskDetailModal()">×</button>
+        </div>
+        <div class="modal-body">
+            <div class="task-detail-content">
+                <div class="task-detail-info">
+                    <div class="task-detail-row">
+                        <strong>Stav:</strong>
+                        <span id="taskDetailStatus" class="badge"></span>
+                    </div>
+                    <div class="task-detail-row">
+                        <strong>Priorita:</strong>
+                        <span id="taskDetailPriority" class="badge"></span>
+                    </div>
+                    <div class="task-detail-row">
+                        <strong>Priradené:</strong>
+                        <span id="taskDetailAssignees"></span>
+                    </div>
+                    <div class="task-detail-row">
+                        <strong>Termín:</strong>
+                        <span id="taskDetailDueDate"></span>
+                    </div>
+                    <div class="task-detail-description">
+                        <strong>Popis:</strong>
+                        <p id="taskDetailDescription"></p>
+                    </div>
+
+                    <div class="task-detail-checklist" id="taskDetailChecklistSection" style="display: none; margin-top: 1rem;">
+                        <strong>Kontrolný Zoznam:</strong>
+                        <div id="taskDetailChecklistItems" class="checklist-items-view" style="margin-top: 0.5rem;"></div>
+                    </div>
+                </div>
+                
+                <div class="task-comments-section">
+                    <h4>💬 Komentáre <span id="commentCount">(0)</span></h4>
+                    
+                    <div id="commentsList" class="comments-list">
+                        <!-- Comments will be loaded here -->
+                    </div>
+                    
+                    <form id="addCommentForm" class="add-comment-form" onsubmit="return addComment(event)">
+                        <textarea name="content" id="commentContent" class="form-control" 
+                                  rows="3" placeholder="Napíšte komentár..." required></textarea>
+                        <button type="submit" class="btn btn-primary">Pridať Komentár</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <div class="modal-actions">
+            {% if is_owner or user_role in ['manager', 'contributor'] %}
+            <button class="btn btn-secondary" onclick="editTaskFromDetail()">✎ Upraviť</button>
+            {% endif %}
+            <button class="btn btn-secondary" onclick="hideTaskDetailModal()">Zavrieť</button>
+        </div>
+    </div>
+</div>
+
+<!-- Upload Document Modal -->
+{% if is_owner or user_role in ['manager', 'contributor'] %}
+<div id="uploadDocumentModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3>Nahrať Dokument</h3>
+            <button class="modal-close" onclick="hideUploadDocumentModal()">×</button>
+        </div>
+        <form method="POST" action="{{ url_for('upload_document', project_id=project.id) }}" enctype="multipart/form-data">
+            <div class="form-group">
+                <label for="document_file">Vyberte súbor</label>
+                <input type="file" id="document_file" name="file" class="form-control" 
+                       accept=".pdf,.docx,.txt" required>
+                <small class="form-hint">Podporované formáty: PDF, DOCX, TXT (max. 16MB)</small>
+            </div>
+            <div class="upload-info" style="background: var(--bg-secondary); padding: 1rem; border-radius: 8px; margin-bottom: 1rem;">
+                <p style="margin: 0; font-size: 0.9rem;">
+                    📋 Po nahraní bude dokument automaticky spracovaný:
+                </p>
+                <ul style="margin: 0.5rem 0 0 1.5rem; font-size: 0.85rem; color: var(--text-muted);">
+                    <li>Extrakcia textu z dokumentu</li>
+                    <li>Rozdelenie na chunks</li>
+                    <li>Generovanie embeddings pre AI vyhľadávanie</li>
+                </ul>
+            </div>
+            <div class="modal-actions">
+                <button type="submit" class="btn btn-primary">⬆ Nahrať</button>
+                <button type="button" class="btn btn-secondary" onclick="hideUploadDocumentModal()">Zrušiť</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<script>
+
+let currentEditTaskId = null;
+let currentDetailTaskId = null;
+
+function showTab(tabName) {
+    // Hide all tabs
+    document.querySelectorAll('.tab-content').forEach(tab => {
+        tab.classList.remove('active');
+    });
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.remove('active');
+    });
+    
+    // Show selected tab
+    document.getElementById(tabName + '-tab').classList.add('active');
+    event.target.classList.add('active');
+}
+
+function showAddMemberModal() {
+    document.getElementById('addMemberModal').style.display = 'flex';
+}
+
+function hideAddMemberModal() {
+    document.getElementById('addMemberModal').style.display = 'none';
+}
+
+function showUploadDocumentModal() {
+    document.getElementById('uploadDocumentModal').style.display = 'flex';
+}
+
+function hideUploadDocumentModal() {
+    document.getElementById('uploadDocumentModal').style.display = 'none';
+}
+
+function deleteProject() {
+    if (confirm('Naozaj chcete vymazať tento projekt? Táto akcia je nenávratná.')) {
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = '{{ url_for("delete_project", project_id=project.id) }}';
+        document.body.appendChild(form);
+        form.submit();
+    }
+}
+
+// Task Detail Modal with Comments
+function showTaskDetail(taskCard) {
+    const taskId = taskCard.dataset.taskId;
+    const title = taskCard.dataset.taskTitle;
+    const description = taskCard.dataset.taskDescription || 'Bez popisu';
+    const status = taskCard.dataset.taskStatus;
+    const priority = taskCard.dataset.taskPriority;
+    const assignees = taskCard.dataset.taskAssignees ? taskCard.dataset.taskAssignees.split(',') : [];
+    const dueDate = taskCard.dataset.taskDue || 'Nie je nastavený';
+    
+    currentDetailTaskId = taskId;
+    
+    // Populate modal
+    document.getElementById('taskDetailTitle').textContent = title;
+    document.getElementById('taskDetailDescription').textContent = description;
+    document.getElementById('taskDetailStatus').textContent = status;
+    document.getElementById('taskDetailStatus').className = 'badge badge-status-' + status;
+    document.getElementById('taskDetailPriority').textContent = priority;
+    document.getElementById('taskDetailPriority').className = 'badge badge-priority-' + priority;
+    document.getElementById('taskDetailDueDate').textContent = dueDate;
+    
+    // Get assignee names from the card
+    const assigneeElements = taskCard.querySelectorAll('.assignee-badge');
+    const assigneeNames = Array.from(assigneeElements).map(el => el.textContent).join(', ') || 'Nepriradené';
+    document.getElementById('taskDetailAssignees').textContent = assigneeNames;
+    
+    // Load comments
+    loadComments(taskId);
+    
+    // Load checklist
+    loadDetailChecklist(taskId);
+    
+    // Show modal
+    document.getElementById('taskDetailModal').style.display = 'flex';
+}
+
+function loadDetailChecklist(taskId) {
+    const url = `{{ url_for('get_task_checklist', project_id=project.id, task_id=0) }}`.replace('0', taskId);
+    const container = document.getElementById('taskDetailChecklistItems');
+    const section = document.getElementById('taskDetailChecklistSection');
+    
+    // Reset content
+    container.innerHTML = '<p class="text-muted">Načítavam...</p>';
+    section.style.display = 'none';
+    
+    fetch(url)
+        .then(response => response.json())
+        .then(data => {
+            const items = data.items || [];
+            if (items.length > 0) {
+                section.style.display = 'block';
+                
+                // Calculate progress
+                const completed = items.filter(i => i.is_completed).length;
+                const total = items.length;
+                const percentage = Math.round((completed / total) * 100);
+                
+                let html = `
+                    <div class="checklist-progress">
+                        <span>📊 ${completed} / ${total}</span>
+                        <div class="progress-bar">
+                            <div class="progress-bar-fill" style="width: ${percentage}%"></div>
+                        </div>
+                        <span>${percentage}%</span>
+                    </div>
+                    <div class="checklist-view-list" style="display: flex; flex-direction: column; gap: 0.5rem;">
+                `;
+                
+                items.forEach(item => {
+                    html += `
+                        <div class="checklist-item-view ${item.is_completed ? 'completed' : ''}" 
+                             style="display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem; background: #f9f9f9; border-radius: 6px;">
+                            <span class="checklist-icon">${item.is_completed ? '✅' : '⬜'}</span>
+                            <span class="checklist-content" style="${item.is_completed ? 'text-decoration: line-through; color: #999;' : ''}">${escapeHtml(item.content)}</span>
+                        </div>
+                    `;
+                });
+                
+                html += '</div>';
+                container.innerHTML = html;
+            } else {
+                section.style.display = 'none';
+                container.innerHTML = '';
+            }
+        })
+        .catch(error => {
+            console.error('Error loading checklist:', error);
+            section.style.display = 'none';
+        });
+}
+
+function hideTaskDetailModal() {
+    document.getElementById('taskDetailModal').style.display = 'none';
+    currentDetailTaskId = null;
+    document.getElementById('commentContent').value = '';
+}
+
+function editTaskFromDetail() {
+    if (!currentDetailTaskId) return;
+    hideTaskDetailModal();
+    
+    // Find the task card and trigger edit
+    const card = document.querySelector(`[data-task-id="${currentDetailTaskId}"]`);
+    if (card) {
+        const editBtn = card.querySelector('button[onclick*="editTaskFromCard"]');
+        if (editBtn) {
+            editTaskFromCard(editBtn);
+        }
+    }
+}
+
+async function loadComments(taskId) {
+    try {
+        const response = await fetch(`{{ url_for('task_comments', project_id=project.id, task_id=0) }}`.replace('0', taskId));
+        const data = await response.json();
+        
+        const commentsList = document.getElementById('commentsList');
+        const commentCount = document.getElementById('commentCount');
+        
+        if (data.comments && data.comments.length > 0) {
+            commentsList.innerHTML = data.comments.map(comment => `
+                <div class="comment-item">
+                    <div class="comment-header">
+                        <strong>${comment.full_name}</strong>
+                        <span class="comment-date">${new Date(comment.created_at).toLocaleString('sk-SK')}</span>
+                    </div>
+                    <div class="comment-content">${escapeHtml(comment.content)}</div>
+                    ${comment.user_id === {{ session.user_id }} || {{ 'true' if is_owner else 'false' }} ? `
+                        <form method="POST" action="{{ url_for('delete_task_comment', project_id=project.id, task_id=0, comment_id=0) }}".replace('/0/', '/${taskId}/').replace('/0', '/${comment.id}') 
+                              style="display: inline;" onsubmit="return confirm('Vymazať komentár?')">
+                            <button type="submit" class="btn-link-danger">Vymazať</button>
+                        </form>
+                    ` : ''}
+                </div>
+            `).join('');
+            commentCount.textContent = `(${data.comments.length})`;
+        } else {
+            commentsList.innerHTML = '<p class="no-comments">Zatiaľ žiadne komentáre.</p>';
+            commentCount.textContent = '(0)';
+        }
+        
+        // Update form action
+        document.getElementById('addCommentForm').action = 
+            `{{ url_for('task_comments', project_id=project.id, task_id=0) }}`.replace('0', taskId);
+            
+    } catch (error) {
+        console.error('Error loading comments:', error);
+        document.getElementById('commentsList').innerHTML = '<p class="error">Chyba pri načítavaní komentárov.</p>';
+    }
+}
+
+async function addComment(event) {
+    event.preventDefault();
+    
+    const form = event.target;
+    const formData = new FormData(form);
+    
+    try {
+        const response = await fetch(form.action, {
+            method: 'POST',
+            body: formData
+        });
+        
+        if (response.ok) {
+            // Reload comments
+            loadComments(currentDetailTaskId);
+            // Clear textarea
+            document.getElementById('commentContent').value = '';
+        } else {
+            alert('Chyba pri pridávaní komentára');
+        }
+    } catch (error) {
+        console.error('Error adding comment:', error);
+        alert('Chyba pri pridávaní komentára');
+    }
+    
+    return false;
+}
+
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+// Close modal when clicking outside
+window.onclick = function(event) {
+    const addMemberModal = document.getElementById('addMemberModal');
+    const createTaskModal = document.getElementById('createTaskModal');
+    const editTaskModal = document.getElementById('editTaskModal');
+    const taskDetailModal = document.getElementById('taskDetailModal');
+    
+    if (event.target === addMemberModal) {
+        hideAddMemberModal();
+    }
+    if (event.target === createTaskModal) {
+        hideCreateTaskModal();
+    }
+    if (event.target === editTaskModal) {
+        hideEditTaskModal();
+    }
+}
+
+// Task Modal Functions
+function showCreateTaskModal() {
+    document.getElementById('createTaskModal').style.display = 'flex';
+}
+
+function hideCreateTaskModal() {
+    document.getElementById('createTaskModal').style.display = 'none';
+    document.getElementById('task_title').value = '';
+    document.getElementById('task_description').value = '';
+    document.getElementById('task_priority').value = 'medium';
+    // Clear multi-select
+    const assignees = document.getElementById('task_assignees');
+    for (let option of assignees.options) {
+        option.selected = false;
+    }
+    document.getElementById('task_due_date').value = '';
+}
+
+function editTaskFromCard(button) {
+    const card = button.closest('.task-card');
+    const taskId = card.dataset.taskId;
+    const title = card.dataset.taskTitle;
+    const description = card.dataset.taskDescription;
+    const status = card.dataset.taskStatus;
+    const priority = card.dataset.taskPriority;
+    const assignees = card.dataset.taskAssignees ? card.dataset.taskAssignees.split(',') : [];
+    const dueDate = card.dataset.taskDue;
+    
+    currentEditTaskId = taskId;
+    
+    // Populate form
+    document.getElementById('edit_task_title').value = title;
+    document.getElementById('edit_task_description').value = description;
+    document.getElementById('edit_task_status').value = status;
+    document.getElementById('edit_task_priority').value = priority;
+    
+    // Set selected assignees using checkboxes
+    const assigneeCheckboxes = document.querySelectorAll('input[name="assignee_ids"]');
+    assigneeCheckboxes.forEach(checkbox => {
+        checkbox.checked = assignees.includes(checkbox.value);
+    });
+    
+    document.getElementById('edit_task_due_date').value = dueDate;
+    
+    // Set form action
+    document.getElementById('editTaskForm').action = 
+        '{{ url_for("edit_task", project_id=project.id, task_id=0) }}'.replace('0', taskId);
+    
+    // Load checklist items
+    loadChecklistForTask(taskId);
+    
+    // Show modal
+    document.getElementById('editTaskModal').style.display = 'flex';
+}
+
+function deleteCurrentTask() {
+    if (!currentEditTaskId) return;
+    
+    if (confirm('Naozaj chcete vymazať túto úlohu?')) {
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = '{{ url_for("delete_task", project_id=project.id, task_id=0) }}'.replace('0', currentEditTaskId);
+        document.body.appendChild(form);
+        form.submit();
+    }
+}
+
+// Filter assignees in the edit modal
+function filterAssignees() {
+    const searchInput = document.getElementById('assignee_search');
+    const searchTerm = searchInput.value.toLowerCase();
+    const assigneeOptions = document.querySelectorAll('.assignee-option');
+    
+    assigneeOptions.forEach(option => {
+        const name = option.querySelector('input').dataset.name.toLowerCase();
+        if (name.includes(searchTerm)) {
+            option.style.display = 'flex';
+        } else {
+            option.style.display = 'none';
+        }
+    });
+}
+
+// Clear search when modal is closed
+function hideEditTaskModal() {
+    document.getElementById('editTaskModal').style.display = 'none';
+    document.getElementById('assignee_search').value = '';
+    filterAssignees(); // Reset filter
+    currentEditTaskId = null;
+    checklistItems = []; // Clear checklist
+}
+
+// ===================================
+// CHECKLIST MANAGEMENT
+// ===================================
+let checklistItems = [];
+let checklistIdCounter = 0;
+
+function addChecklistItem() {
+    const input = document.getElementById('new_checklist_item');
+    const content = input.value.trim();
+    
+    if (!content) return;
+    
+    const item = {
+        id: `temp_${checklistIdCounter++}`,
+        content: content,
+        is_completed: false,
+        is_new: true
+    };
+    
+    checklistItems.push(item);
+    renderChecklist();
+    input.value = '';
+    input.focus();
+}
+
+function handleChecklistEnter(event) {
+    if (event.key === 'Enter') {
+        event.preventDefault();
+        addChecklistItem();
+    }
+}
+
+function toggleChecklistItem(itemId) {
+    const item = checklistItems.find(i => String(i.id) === String(itemId));
+    if (item) {
+        item.is_completed = !item.is_completed;
+        item.is_modified = !item.is_new; // Mark existing items as modified
+        renderChecklist();
+    }
+}
+
+function deleteChecklistItem(itemId) {
+    const item = checklistItems.find(i => String(i.id) === String(itemId));
+    if (item && !item.is_new) {
+        // Mark existing items for deletion
+        item.is_deleted = true;
+    } else {
+        // Remove new items immediately
+        checklistItems = checklistItems.filter(i => String(i.id) !== String(itemId));
+    }
+    renderChecklist();
+}
+
+function renderChecklist() {
+    const container = document.getElementById('checklist_items');
+    const activeItems = checklistItems.filter(item => !item.is_deleted);
+    
+    if (activeItems.length === 0) {
+        container.innerHTML = '';
+        return;
+    }
+    
+    // Calculate progress
+    const completed = activeItems.filter(item => item.is_completed).length;
+    const total = activeItems.length;
+    const percentage = total > 0 ? Math.round((completed / total) * 100) : 0;
+    
+    let html = `
+        <div class="checklist-progress">
+            <span>📊 ${completed} / ${total}</span>
+            <div class="progress-bar">
+                <div class="progress-bar-fill" style="width: ${percentage}%"></div>
+            </div>
+            <span>${percentage}%</span>
+        </div>
+    `;
+    
+    activeItems.forEach(item => {
+        const completedClass = item.is_completed ? 'completed' : '';
+        const checked = item.is_completed ? 'checked' : '';
+        
+        html += `
+            <div class="checklist-item ${completedClass}">
+                <input type="checkbox" 
+                       ${checked}
+                       onchange="toggleChecklistItem('${item.id}')">
+                <span class="checklist-item-content">${escapeHtml(item.content)}</span>
+                <div class="checklist-item-actions">
+                    <button type="button" 
+                            class="btn-checklist-delete" 
+                            onclick="deleteChecklistItem('${item.id}')"
+                            title="Vymazať">🗑️</button>
+                </div>
+            </div>
+        `;
+    });
+    
+    container.innerHTML = html;
+}
+
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+function loadChecklistForTask(taskId) {
+    // Fetch checklist items from server
+    const url = `{{ url_for('get_task_checklist', project_id=project.id, task_id=0) }}`.replace('0', taskId);
+    console.log('Loading checklist from:', url);
+    
+    fetch(url)
+        .then(response => {
+            console.log('Checklist response status:', response.status);
+            return response.json();
+        })
+        .then(data => {
+            console.log('Checklist data received:', data);
+            checklistItems = data.items || [];
+            renderChecklist();
+        })
+        .catch(error => {
+            console.error('Error loading checklist:', error);
+            checklistItems = [];
+            renderChecklist();
+        });
+}
+
+function prepareChecklistSubmission(event) {
+    // Prepare checklist data for submission
+    const checklistData = JSON.stringify(checklistItems);
+    console.log('Submitting checklist items:', checklistItems);
+    console.log('Checklist JSON:', checklistData);
+    document.getElementById('checklist_data').value = checklistData;
+    // Form will submit normally
+    return true;
+}
+
+</script>
+
+<style>
+.project-detail-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 2rem;
+    padding: 1.5rem;
+    background: var(--surface);
+    border-radius: 8px;
+    box-shadow: var(--shadow-md);
+}
+
+.project-header-info h1 {
+    margin-bottom: 0.5rem;
+}
+
+.project-meta-info {
+    display: flex;
+    gap: 1rem;
+    margin-bottom: 1rem;
+    flex-wrap: wrap;
+}
+
+.meta-item {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+}
+
+.project-description {
+    color: var(--text-secondary);
+    margin-top: 1rem;
+}
+
+.project-header-actions {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.project-tabs {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 2rem;
+    border-bottom: 2px solid var(--border-color);
+}
+
+.tab-btn {
+    padding: 1rem 1.5rem;
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 1rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+    border-bottom: 3px solid transparent;
+    transition: all 0.3s;
+}
+
+.tab-btn:hover {
+    color: var(--primary-color);
+}
+
+.tab-btn.active {
+    color: var(--primary-color);
+    border-bottom-color: var(--primary-color);
+}
+
+.tab-content {
+    display: none;
+}
+
+.tab-content.active {
+    display: block;
+}
+
+.section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1.5rem;
+}
+
+/* Kanban Board */
+.tasks-kanban {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1rem;
+    margin-bottom: 2rem;
+}
+
+@media (max-width: 1200px) {
+    .tasks-kanban {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 768px) {
+    .tasks-kanban {
+        grid-template-columns: 1fr;
+    }
+}
+
+.kanban-column {
+    background: var(--surface);
+    padding: 1rem;
+    border-radius: 8px;
+    box-shadow: var(--shadow-sm);
+}
+
+.kanban-column h3 {
+    font-size: 1rem;
+    margin-bottom: 1rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 2px solid var(--border-color);
+}
+
+.task-card {
+    background: var(--background);
+    padding: 1rem;
+    border-radius: 6px;
+    margin-bottom: 0.75rem;
+    border-left: 3px solid var(--primary-color);
+    transition: box-shadow 0.3s;
+    cursor: pointer;
+}
+
+.task-card:hover {
+    box-shadow: var(--shadow-md);
+}
+
+.task-card.completed {
+    opacity: 0.7;
+    border-left-color: var(--success-color);
+}
+
+.task-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 0.5rem;
+}
+
+.task-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.btn-icon {
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 1rem;
+    padding: 0.25rem 0.5rem;
+    border-radius: 4px;
+    transition: background 0.3s;
+    color: var(--text-secondary);
+}
+
+.btn-icon:hover {
+    background: var(--border-color);
+    color: var(--primary-color);
+}
+
+.task-card h4 {
+    font-size: 0.95rem;
+    margin: 0;
+    flex: 1;
+}
+
+.task-due-date {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+}
+
+.task-card p {
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    margin: 0.5rem 0;
+}
+
+.task-card-footer {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    margin-top: 0.75rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border-color);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.form-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+}
+
+@media (max-width: 768px) {
+    .form-row {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Documents */
+.documents-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.document-item {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.5rem;
+    background: var(--surface);
+    border-radius: 8px;
+    box-shadow: var(--shadow-sm);
+}
+
+.document-icon {
+    font-size: 2.5rem;
+}
+
+.document-info {
+    flex: 1;
+}
+
+/* Enhanced Modal Styling */
+.modal-edit-task {
+    max-width: 600px;
+    animation: modalSlideIn 0.3s ease-out;
+}
+
+@keyframes modalSlideIn {
+    from {
+        opacity: 0;
+        transform: translateY(-50px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.modal-title {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.modal-icon {
+    font-size: 1.5rem;
+}
+
+.modal-title h3 {
+    margin: 0;
+    font-size: 1.5rem;
+    color: var(--text-primary);
+}
+
+.modal-body-edit {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    max-height: 70vh;
+    overflow-y: auto;
+    padding: 0.5rem 0;
+}
+
+/* Enhanced Form Controls */
+.form-group-enhanced {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.form-label,
+.form-label-required {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    font-size: 0.95rem;
+}
+
+.form-label-required::after {
+    content: '*';
+    color: var(--danger-color);
+    margin-left: 0.25rem;
+}
+
+.label-icon {
+    font-size: 1.1rem;
+}
+
+.form-control-enhanced {
+    padding: 0.75rem 1rem;
+    border: 2px solid var(--border-color);
+    border-radius: 8px;
+    font-size: 1rem;
+    transition: all 0.3s ease;
+    background: var(--surface);
+    color: var(--text-primary);
+}
+
+.form-control-enhanced:focus {
+    outline: none;
+    border-color: var(--primary-color);
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+.form-control-enhanced::placeholder {
+    color: var(--text-secondary);
+    opacity: 0.7;
+}
+
+.select-styled {
+    cursor: pointer;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%2364748b' d='M6 9L1 4h10z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 1rem center;
+    padding-right: 3rem;
+}
+
+.form-row-enhanced {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+}
+
+/* Assignee Selector */
+.assignee-selector {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.assignee-list {
+    max-height: 200px;
+    overflow-y: auto;
+    border: 2px solid var(--border-color);
+    border-radius: 8px;
+    padding: 0.5rem;
+    background: var(--surface);
+}
+
+.assignee-option {
+    display: flex;
+    align-items: center;
+    padding: 0.75rem;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background-color 0.2s;
+    margin-bottom: 0.25rem;
+}
+
+.assignee-option:hover {
+    background: #f0f4ff;
+}
+
+.assignee-option input[type="checkbox"] {
+    margin-right: 0.75rem;
+    width: 18px;
+    height: 18px;
+    cursor: pointer;
+    accent-color: var(--primary-color);
+}
+
+.assignee-name {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex: 1;
+    font-size: 0.95rem;
+}
+
+.assignee-avatar {
+    width: 32px;
+    height: 32px;
+    background: linear-gradient(135deg, var(--primary-color), var(--primary-hover));
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+}
+
+.badge-owner {
+    background: #fbbf24;
+    color: #78350f;
+    padding: 0.15rem 0.5rem;
+    border-radius: 12px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+}
+
+.badge-role {
+    padding: 0.15rem 0.5rem;
+    border-radius: 12px;
+    font-size: 0.7rem;
+    font-weight: 500;
+    text-transform: capitalize;
+}
+
+.badge-role-manager {
+    background: #dbeafe;
+    color: #1e40af;
+}
+
+.badge-role-contributor {
+    background: #d1fae5;
+    color: #065f46;
+}
+
+.badge-role-reader {
+    background: #e5e7eb;
+    color: #374151;
+}
+
+/* Modal Footer */
+.modal-footer-enhanced {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-top: 1.5rem;
+    margin-top: 1.5rem;
+    border-top: 2px solid var(--border-color);
+}
+
+.footer-actions-left {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.footer-actions-right {
+    display: flex;
+    gap: 0.75rem;
+}
+
+.btn-text-danger {
+    background: none;
+    border: none;
+    color: var(--danger-color);
+    cursor: pointer;
+    padding: 0.5rem 1rem;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 500;
+    transition: all 0.2s;
+}
+
+.btn-text-danger:hover {
+    background: #fee2e2;
+    color: #dc2626;
+}
+
+.btn-submit {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 600;
+    box-shadow: 0 2px 4px rgba(59, 130, 246, 0.2);
+}
+
+.btn-submit:hover {
+    box-shadow: 0 4px 8px rgba(59, 130, 246, 0.3);
+    transform: translateY(-1px);
+}
+
+.btn-icon {
+    font-size: 1.1rem;
+}
+
+/* Dark Mode for Enhanced Forms */
+body.dark-mode .form-control-enhanced {
+    background: #1a1f2e;
+    border-color: var(--border-color);
+    color: var(--text-primary);
+}
+
+body.dark-mode .assignee-list {
+    background: #1a1f2e;
+    border-color: var(--border-color);
+}
+
+body.dark-mode .assignee-option:hover {
+    background: #242938;
+}
+
+body.dark-mode .modal-edit-task {
+    background: var(--surface);
+}
+
+body.dark-mode .modal-footer-enhanced {
+    border-top-color: var(--border-color);
+}
+
+body.dark-mode .btn-text-danger:hover {
+    background: #3d2020;
+}
+
+/* Checklist Styling */
+.checklist-container {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.checklist-items {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    max-height: 250px;
+    overflow-y: auto;
+    padding: 0.5rem;
+    border: 2px dashed var(--border-color);
+    border-radius: 8px;
+    min-height: 80px;
+    background: #fafafa;
+}
+
+.checklist-items:empty::before {
+    content: '📝 Zatiaľ žiadne položky v zozname';
+    color: var(--text-secondary);
+    font-style: italic;
+    text-align: center;
+    display: block;
+    padding: 2rem;
+}
+
+.checklist-item {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem;
+    background: white;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    transition: all 0.2s;
+}
+
+.checklist-item:hover {
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.checklist-item.completed {
+    opacity: 0.6;
+    background: #f0fdf4;
+}
+
+.checklist-item input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+    cursor: pointer;
+    accent-color: var(--success-color);
+}
+
+.checklist-item-content {
+    flex: 1;
+    font-size: 0.95rem;
+    line-height: 1.4;
+}
+
+.checklist-item.completed .checklist-item-content {
+    text-decoration: line-through;
+    color: var(--text-secondary);
+}
+
+.checklist-item-actions {
+    display: flex;
+    gap: 0.5rem;
+    opacity: 0;
+    transition: opacity 0.2s;
+}
+
+.checklist-item:hover .checklist-item-actions {
+    opacity: 1;
+}
+
+.btn-checklist-delete {
+    background: none;
+    border: none;
+    color: var(--danger-color);
+    cursor: pointer;
+    padding: 0.25rem 0.5rem;
+    border-radius: 4px;
+    font-size: 1.2rem;
+    transition: background 0.2s;
+}
+
+.btn-checklist-delete:hover {
+    background: #fee2e2;
+}
+
+.checklist-add {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.checklist-add input {
+    flex: 1;
+}
+
+.btn-add-checklist {
+    background: var(--primary-color);
+    color: white;
+    border: none;
+    padding: 0.75rem 1.25rem;
+    border-radius: 8px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 500;
+    transition: all 0.2s;
+    white-space: nowrap;
+}
+
+.btn-add-checklist:hover {
+    background: var(--primary-hover);
+    transform: translateY(-1px);
+    box-shadow: 0 2px 4px rgba(59, 130, 246, 0.2);
+}
+
+.checklist-progress {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    padding: 0.5rem 0;
+}
+
+.progress-bar {
+    flex: 1;
+    height: 8px;
+    background: #e5e7eb;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.progress-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--success-color), #22c55e);
+    transition: width 0.3s ease;
+    border-radius: 4px;
+}
+
+/* Dark Mode for Checklist */
+body.dark-mode .checklist-items {
+    background: #1a1f2e;
+    border-color: var(--border-color);
+}
+
+body.dark-mode .checklist-items:empty::before {
+    color: var(--text-secondary);
+}
+
+body.dark-mode .checklist-item {
+    background: #242938;
+    border-color: var(--border-color);
+}
+
+body.dark-mode .checklist-item.completed {
+    background: #1e3a2e;
+}
+
+body.dark-mode .btn-checklist-delete:hover {
+    background: #3d2020;
+}
+
+body.dark-mode .progress-bar {
+    background: #30363d;
+}
+
+/* Responsive for Enhanced Modal */
+@media (max-width: 768px) {
+    .modal-edit-task {
+        width: 95%;
+        max-width: none;
+    }
+
+    .form-row-enhanced {
+        grid-template-columns: 1fr;
+    }
+
+    .modal-footer-enhanced {
+        flex-direction: column;
+        gap: 1rem;
+    }
+
+    .footer-actions-left,
+    .footer-actions-right {
+        width: 100%;
+        justify-content: center;
+    }
+
+    .footer-actions-right {
+        flex-direction: column;
+    }
+
+    .footer-actions-right .btn {
+        width: 100%;
+    }
+}
+
+.document-info h4 {
+    margin-bottom: 0.5rem;
+}
+
+.document-meta {
+    display: flex;
+    gap: 1rem;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    flex-wrap: wrap;
+}
+
+/* Members */
+.members-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.member-item {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.5rem;
+    background: var(--surface);
+    border-radius: 8px;
+    box-shadow: var(--shadow-sm);
+}
+
+.member-item.owner {
+    border: 2px solid var(--primary-color);
+}
+
+.member-avatar {
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    background: var(--primary-color);
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    font-weight: bold;
+}
+
+.member-info {
+    flex: 1;
+}
+
+.member-info h4 {
+    margin-bottom: 0.25rem;
+}
+
+.member-info p {
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+}
+
+.member-role {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+/* Modal */
+.modal {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.5);
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+}
+
+.modal-content {
+    background: var(--surface);
+    padding: 2rem;
+    border-radius: 12px;
+    max-width: 500px;
+    width: 90%;
+    box-shadow: var(--shadow-lg);
+}
+
+.modal-large {
+    max-width: 800px;
+}
+
+.modal-body {
+    max-height: 70vh;
+    overflow-y: auto;
+}
+
+.task-detail-content {
+    display: flex;
+    flex-direction: column;
+    gap: 2rem;
+}
+
+.task-detail-info {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.task-detail-row {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+}
+
+.task-detail-row strong {
+    min-width: 100px;
+}
+
+.task-detail-description {
+    margin-top: 1rem;
+    padding: 1rem;
+    background: #f5f5f5;
+    border-radius: 8px;
+}
+
+.task-detail-description p {
+    margin: 0.5rem 0 0 0;
+    white-space: pre-wrap;
+}
+
+.task-comments-section {
+    border-top: 2px solid #e0e0e0;
+    padding-top: 2rem;
+}
+
+.task-comments-section h4 {
+    margin-bottom: 1rem;
+}
+
+.comments-list {
+    max-height: 400px;
+    overflow-y: auto;
+    margin-bottom: 1rem;
+}
+
+.comment-item {
+    padding: 1rem;
+    margin-bottom: 1rem;
+    background: #f9f9f9;
+    border-radius: 8px;
+    border-left: 3px solid var(--primary-color);
+}
+
+.comment-header {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 0.5rem;
+}
+
+.comment-date {
+    font-size: 0.85rem;
+    color: #999;
+}
+
+.comment-content {
+    margin: 0.5rem 0;
+    line-height: 1.6;
+    white-space: pre-wrap;
+}
+
+.btn-link-danger {
+    background: none;
+    border: none;
+    color: var(--danger-color);
+    cursor: pointer;
+    padding: 0.25rem 0.5rem;
+    font-size: 0.85rem;
+    text-decoration: underline;
+}
+
+.btn-link-danger:hover {
+    color: #dc2626;
+}
+
+.no-comments {
+    text-align: center;
+    color: #999;
+    padding: 2rem;
+    font-style: italic;
+}
+
+.add-comment-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.add-comment-form textarea {
+    resize: vertical;
+}
+
+.badge-status-todo {
+    background: #2196F3;
+    color: white;
+    padding: 0.25rem 0.75rem;
+    border-radius: 12px;
+    font-size: 0.85rem;
+}
+
+.badge-status-in_progress {
+    background: #FF9800;
+    color: white;
+    padding: 0.25rem 0.75rem;
+    border-radius: 12px;
+    font-size: 0.85rem;
+}
+
+.badge-status-review {
+    background: #9C27B0;
+    color: white;
+    padding: 0.25rem 0.75rem;
+    border-radius: 12px;
+    font-size: 0.85rem;
+}
+
+.badge-status-done {
+    background: #4CAF50;
+    color: white;
+    padding: 0.25rem 0.75rem;
+    border-radius: 12px;
+    font-size: 0.85rem;
+}
+
+.modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1.5rem;
+}
+
+.modal-close {
+    background: none;
+    border: none;
+    font-size: 2rem;
+    cursor: pointer;
+    color: var(--text-secondary);
+}
+
+.modal-actions {
+    display: flex;
+    gap: 1rem;
+    margin-top: 1.5rem;
+}
+
+.btn-danger {
+    background: var(--danger-color);
+    color: white;
+}
+
+.btn-danger:hover {
+    background: #dc2626;
+}
+
+.text-muted {
+    color: var(--text-secondary);
+    font-style: italic;
+}
+
+/* Task Assignees Styling */
+.task-assignees {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    align-items: center;
+}
+
+.assignee-label {
+    font-size: 0.9rem;
+    margin-right: 0.25rem;
+}
+
+.assignee-badge {
+    display: inline-block;
+    padding: 0.15rem 0.5rem;
+    background: var(--primary-color);
+    color: white;
+    border-radius: 12px;
+    font-size: 0.7rem;
+    font-weight: 500;
+}
+
+/* Multi-select styling */
+select[multiple] {
+    min-height: 120px;
+}
+
+select[multiple] option {
+    padding: 0.5rem;
+}
+
+select[multiple] option:checked {
+    background: var(--primary-color);
+    color: white;
+}
+</style>
+{% endblock %}

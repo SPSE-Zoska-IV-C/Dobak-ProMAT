@@ -1,0 +1,699 @@
+{% extends "base.html" %}
+
+{% block title %}AI Chat - {{ project.name }} - ProMAT{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="page-header">
+        <div class="breadcrumb">
+            <a href="{{ url_for('dashboard') }}">Dashboard</a> /
+            <a href="{{ url_for('project_detail', project_id=project.id) }}">{{ project.name }}</a> /
+            AI Chat
+        </div>
+        <h1>🤖 AI Dokumentový Asistent</h1>
+        <p class="text-muted">Pýtajte sa na informácie z dokumentov projektu</p>
+    </div>
+
+    {% if not ollama_available %}
+    <div class="alert alert-warning">
+        <strong>⚠️ Ollama nedostupná:</strong> {{ ollama_status }}
+        <br>
+        <small>Spustite Ollama príkazom <code>ollama serve</code> a stiahnite potrebné modely.</small>
+    </div>
+    {% endif %}
+
+    {% if doc_count == 0 %}
+    <div class="alert alert-info">
+        <strong>📄 Žiadne dokumenty:</strong> Najprv nahrajte dokumenty do projektu, aby ste mohli používať AI chat.
+        <br>
+        <a href="{{ url_for('project_detail', project_id=project.id) }}">Prejsť na projekt</a>
+    </div>
+    {% endif %}
+
+    <div class="chat-container">
+        <!-- Sidebar with chat sessions -->
+        <div class="chat-sidebar">
+            <div class="chat-sidebar-header">
+                <h3>Konverzácie</h3>
+                <button type="button" id="newChatBtn" class="btn btn-sm btn-primary">
+                    + Nová
+                </button>
+            </div>
+            <div class="chat-list" id="chatList">
+                {% for chat in chats %}
+                <div class="chat-list-item" data-chat-id="{{ chat.id }}">
+                    <span class="chat-title">{{ chat.title }}</span>
+                    <span class="chat-date">{{ chat.updated_at[:10] if chat.updated_at else '' }}</span>
+                    <button type="button" class="btn-delete-chat" data-chat-id="{{ chat.id }}" title="Vymazať">×</button>
+                </div>
+                {% else %}
+                <div class="chat-list-empty">
+                    Žiadne konverzácie. Kliknite na "Nová" pre vytvorenie.
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Main chat area -->
+        <div class="chat-main">
+            <div class="chat-messages" id="chatMessages">
+                <div class="chat-welcome">
+                    <div class="chat-welcome-icon">🤖</div>
+                    <h3>Vitajte v AI Dokumentovom Asistentovi</h3>
+                    <p>Vyberte existujúcu konverzáciu alebo vytvorte novú.</p>
+                    <p class="text-muted">
+                        <strong>{{ doc_count }}</strong> dokumentov je indexovaných v tomto projekte.
+                    </p>
+                </div>
+            </div>
+            
+            <div class="chat-input-area">
+                <form id="chatForm" class="chat-form">
+                    <input type="hidden" id="currentChatId" value="">
+                    <div class="chat-input-wrapper">
+                        <textarea 
+                            id="messageInput" 
+                            placeholder="Napíšte správu..." 
+                            rows="1"
+                            disabled
+                        ></textarea>
+                        <button type="submit" id="sendBtn" class="btn btn-primary" disabled>
+                            <span class="send-icon">➤</span>
+                        </button>
+                    </div>
+                </form>
+                <div class="chat-input-info">
+                    <span id="ollamaStatus" class="{% if ollama_available %}status-ok{% else %}status-error{% endif %}">
+                        {% if ollama_available %}🟢 Ollama pripravená{% else %}🔴 Ollama nedostupná{% endif %}
+                    </span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+.chat-container {
+    display: flex;
+    height: calc(100vh - 200px);
+    min-height: 500px;
+    background: var(--card-bg);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: var(--shadow-md);
+}
+
+.chat-sidebar {
+    width: 280px;
+    border-right: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+}
+
+.chat-sidebar-header {
+    padding: 1rem;
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.chat-sidebar-header h3 {
+    margin: 0;
+    font-size: 1rem;
+}
+
+.chat-list {
+    flex: 1;
+    overflow-y: auto;
+}
+
+.chat-list-item {
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--border-color);
+    cursor: pointer;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    transition: background 0.2s;
+}
+
+.chat-list-item:hover {
+    background: var(--bg-hover);
+}
+
+.chat-list-item.active {
+    background: var(--primary-light);
+    border-left: 3px solid var(--primary);
+}
+
+.chat-title {
+    flex: 1;
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.chat-date {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+.btn-delete-chat {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 1.25rem;
+    padding: 0 0.25rem;
+    opacity: 0;
+    transition: opacity 0.2s, color 0.2s;
+}
+
+.chat-list-item:hover .btn-delete-chat {
+    opacity: 1;
+}
+
+.btn-delete-chat:hover {
+    color: var(--danger);
+}
+
+.chat-list-empty {
+    padding: 2rem 1rem;
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 0.875rem;
+}
+
+.chat-main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+.chat-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 1.5rem;
+}
+
+.chat-welcome {
+    text-align: center;
+    padding: 3rem 1rem;
+    color: var(--text-muted);
+}
+
+.chat-welcome-icon {
+    font-size: 4rem;
+    margin-bottom: 1rem;
+}
+
+.chat-message {
+    margin-bottom: 1.5rem;
+    display: flex;
+    gap: 1rem;
+}
+
+.chat-message.user {
+    flex-direction: row-reverse;
+}
+
+.chat-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--bg-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.25rem;
+    flex-shrink: 0;
+}
+
+.chat-message.user .chat-avatar {
+    background: var(--primary);
+    color: white;
+}
+
+.chat-message.assistant .chat-avatar {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+}
+
+.chat-bubble {
+    max-width: 70%;
+    padding: 1rem;
+    border-radius: 12px;
+    background: var(--bg-secondary);
+}
+
+.chat-message.user .chat-bubble {
+    background: var(--primary);
+    color: white;
+    border-bottom-right-radius: 4px;
+}
+
+.chat-message.assistant .chat-bubble {
+    border-bottom-left-radius: 4px;
+}
+
+.chat-bubble p {
+    margin: 0;
+    line-height: 1.5;
+}
+
+.chat-citations {
+    margin-top: 0.75rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border-color);
+}
+
+.chat-citations-title {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin-bottom: 0.5rem;
+}
+
+.citation-item {
+    display: flex;
+    gap: 0.5rem;
+    font-size: 0.8rem;
+    padding: 0.5rem;
+    background: var(--bg-tertiary);
+    border-radius: 6px;
+    margin-bottom: 0.5rem;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.citation-item:hover {
+    background: var(--bg-hover);
+}
+
+.citation-badge {
+    background: var(--primary);
+    color: white;
+    padding: 0.125rem 0.5rem;
+    border-radius: 4px;
+    font-size: 0.7rem;
+    font-weight: 500;
+}
+
+.citation-doc {
+    color: var(--text-muted);
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.citation-score {
+    color: var(--success);
+    font-weight: 500;
+}
+
+.chat-input-area {
+    padding: 1rem;
+    border-top: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+}
+
+.chat-form {
+    display: flex;
+}
+
+.chat-input-wrapper {
+    display: flex;
+    flex: 1;
+    gap: 0.5rem;
+    align-items: flex-end;
+}
+
+.chat-input-wrapper textarea {
+    flex: 1;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--border-color);
+    border-radius: 24px;
+    resize: none;
+    font-family: inherit;
+    font-size: 0.95rem;
+    max-height: 150px;
+    outline: none;
+    transition: border-color 0.2s;
+}
+
+.chat-input-wrapper textarea:focus {
+    border-color: var(--primary);
+}
+
+.chat-input-wrapper textarea:disabled {
+    background: var(--bg-tertiary);
+    cursor: not-allowed;
+}
+
+.chat-input-wrapper button {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.chat-input-wrapper button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.send-icon {
+    font-size: 1.25rem;
+}
+
+.chat-input-info {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 0.5rem;
+    font-size: 0.75rem;
+}
+
+.status-ok {
+    color: var(--success);
+}
+
+.status-error {
+    color: var(--danger);
+}
+
+.chat-loading {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 1rem;
+    color: var(--text-muted);
+}
+
+.loading-dots {
+    display: flex;
+    gap: 4px;
+}
+
+.loading-dots span {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--primary);
+    animation: bounce 1.4s ease-in-out infinite;
+}
+
+.loading-dots span:nth-child(1) { animation-delay: 0s; }
+.loading-dots span:nth-child(2) { animation-delay: 0.2s; }
+.loading-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+@keyframes bounce {
+    0%, 80%, 100% { transform: translateY(0); }
+    40% { transform: translateY(-8px); }
+}
+
+/* Mobile responsive */
+@media (max-width: 768px) {
+    .chat-container {
+        flex-direction: column;
+        height: calc(100vh - 150px);
+    }
+    
+    .chat-sidebar {
+        width: 100%;
+        max-height: 200px;
+        border-right: none;
+        border-bottom: 1px solid var(--border-color);
+    }
+    
+    .chat-bubble {
+        max-width: 85%;
+    }
+}
+</style>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const chatList = document.getElementById('chatList');
+    const chatMessages = document.getElementById('chatMessages');
+    const chatForm = document.getElementById('chatForm');
+    const messageInput = document.getElementById('messageInput');
+    const sendBtn = document.getElementById('sendBtn');
+    const currentChatIdInput = document.getElementById('currentChatId');
+    const newChatBtn = document.getElementById('newChatBtn');
+    const projectId = {{ project.id }};
+
+    // Create new chat
+    newChatBtn.addEventListener('click', async function() {
+        try {
+            const formData = new FormData();
+            const response = await fetch(`/projects/${projectId}/chats`, {
+                method: 'POST',
+                body: formData
+            });
+            const data = await response.json();
+            
+            if (data.success) {
+                // Add to list and select
+                const item = document.createElement('div');
+                item.className = 'chat-list-item';
+                item.dataset.chatId = data.chat_id;
+                item.innerHTML = `
+                    <span class="chat-title">${data.title}</span>
+                    <span class="chat-date">${new Date().toISOString().slice(0,10)}</span>
+                    <button type="button" class="btn-delete-chat" data-chat-id="${data.chat_id}" title="Vymazať">×</button>
+                `;
+                
+                const emptyMessage = chatList.querySelector('.chat-list-empty');
+                if (emptyMessage) emptyMessage.remove();
+                
+                chatList.prepend(item);
+                selectChat(data.chat_id);
+            }
+        } catch (error) {
+            console.error('Error creating chat:', error);
+            alert('Chyba pri vytváraní konverzácie');
+        }
+    });
+
+    // Select chat
+    chatList.addEventListener('click', function(e) {
+        const item = e.target.closest('.chat-list-item');
+        const deleteBtn = e.target.closest('.btn-delete-chat');
+        
+        if (deleteBtn) {
+            e.stopPropagation();
+            deleteChat(deleteBtn.dataset.chatId);
+            return;
+        }
+        
+        if (item) {
+            selectChat(item.dataset.chatId);
+        }
+    });
+
+    async function selectChat(chatId) {
+        // Update UI
+        document.querySelectorAll('.chat-list-item').forEach(el => {
+            el.classList.remove('active');
+        });
+        const item = document.querySelector(`.chat-list-item[data-chat-id="${chatId}"]`);
+        if (item) item.classList.add('active');
+        
+        currentChatIdInput.value = chatId;
+        messageInput.disabled = false;
+        sendBtn.disabled = false;
+        
+        // Load messages
+        try {
+            const response = await fetch(`/projects/${projectId}/chats/${chatId}/messages`);
+            const data = await response.json();
+            
+            renderMessages(data.messages);
+        } catch (error) {
+            console.error('Error loading messages:', error);
+        }
+    }
+
+    async function deleteChat(chatId) {
+        if (!confirm('Naozaj chcete vymazať túto konverzáciu?')) return;
+        
+        try {
+            const response = await fetch(`/projects/${projectId}/chats/${chatId}`, {
+                method: 'DELETE'
+            });
+            
+            if (response.ok) {
+                const item = document.querySelector(`.chat-list-item[data-chat-id="${chatId}"]`);
+                if (item) item.remove();
+                
+                if (currentChatIdInput.value === chatId) {
+                    currentChatIdInput.value = '';
+                    messageInput.disabled = true;
+                    sendBtn.disabled = true;
+                    chatMessages.innerHTML = `
+                        <div class="chat-welcome">
+                            <div class="chat-welcome-icon">🤖</div>
+                            <h3>Vitajte v AI Dokumentovom Asistentovi</h3>
+                            <p>Vyberte existujúcu konverzáciu alebo vytvorte novú.</p>
+                        </div>
+                    `;
+                }
+            }
+        } catch (error) {
+            console.error('Error deleting chat:', error);
+        }
+    }
+
+    function renderMessages(messages) {
+        if (!messages || messages.length === 0) {
+            chatMessages.innerHTML = `
+                <div class="chat-welcome">
+                    <div class="chat-welcome-icon">💬</div>
+                    <h3>Začnite konverzáciu</h3>
+                    <p>Položte otázku o dokumentoch projektu.</p>
+                </div>
+            `;
+            return;
+        }
+        
+        chatMessages.innerHTML = messages.map(msg => renderMessage(msg)).join('');
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    function renderMessage(msg) {
+        const avatar = msg.role === 'user' ? '👤' : '🤖';
+        let citationsHtml = '';
+        
+        if (msg.role === 'assistant' && msg.citations && msg.citations.length > 0) {
+            citationsHtml = `
+                <div class="chat-citations">
+                    <div class="chat-citations-title">📚 Zdroje:</div>
+                    ${msg.citations.map((c, i) => `
+                        <div class="citation-item" title="${escapeHtml(c.content || '')}">
+                            <span class="citation-badge">${i + 1}</span>
+                            <span class="citation-doc">${escapeHtml(c.original_filename || c.document_name || 'Dokument')}</span>
+                            <span class="citation-score">${Math.round((c.relevance_score || c.similarity || 0) * 100)}%</span>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        }
+        
+        return `
+            <div class="chat-message ${msg.role}">
+                <div class="chat-avatar">${avatar}</div>
+                <div class="chat-bubble">
+                    <p>${escapeHtml(msg.content).replace(/\n/g, '<br>')}</p>
+                    ${citationsHtml}
+                </div>
+            </div>
+        `;
+    }
+
+    function escapeHtml(text) {
+        if (!text) return '';
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+
+    // Send message
+    chatForm.addEventListener('submit', async function(e) {
+        e.preventDefault();
+        
+        const chatId = currentChatIdInput.value;
+        const message = messageInput.value.trim();
+        
+        if (!chatId || !message) return;
+        
+        // Add user message to UI
+        chatMessages.innerHTML += renderMessage({ role: 'user', content: message });
+        messageInput.value = '';
+        
+        // Add loading indicator
+        const loadingHtml = `
+            <div class="chat-message assistant" id="loadingMessage">
+                <div class="chat-avatar">🤖</div>
+                <div class="chat-bubble">
+                    <div class="chat-loading">
+                        <div class="loading-dots">
+                            <span></span><span></span><span></span>
+                        </div>
+                        <span>Premýšľam...</span>
+                    </div>
+                </div>
+            </div>
+        `;
+        chatMessages.innerHTML += loadingHtml;
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+        
+        sendBtn.disabled = true;
+        
+        try {
+            const formData = new FormData();
+            formData.append('message', message);
+            
+            const response = await fetch(`/projects/${projectId}/chats/${chatId}/messages`, {
+                method: 'POST',
+                body: formData
+            });
+            
+            const data = await response.json();
+            
+            // Remove loading
+            const loadingEl = document.getElementById('loadingMessage');
+            if (loadingEl) loadingEl.remove();
+            
+            if (data.success) {
+                // Add assistant response
+                chatMessages.innerHTML += renderMessage({
+                    role: 'assistant',
+                    content: data.response,
+                    citations: data.citations
+                });
+            } else {
+                chatMessages.innerHTML += renderMessage({
+                    role: 'assistant',
+                    content: 'Chyba: ' + (data.error || 'Neznáma chyba')
+                });
+            }
+            
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+            
+        } catch (error) {
+            console.error('Error sending message:', error);
+            const loadingEl = document.getElementById('loadingMessage');
+            if (loadingEl) loadingEl.remove();
+            
+            chatMessages.innerHTML += renderMessage({
+                role: 'assistant',
+                content: 'Chyba pri odosielaní správy. Skúste to znova.'
+            });
+        }
+        
+        sendBtn.disabled = false;
+        messageInput.focus();
+    });
+
+    // Auto-resize textarea
+    messageInput.addEventListener('input', function() {
+        this.style.height = 'auto';
+        this.style.height = Math.min(this.scrollHeight, 150) + 'px';
+    });
+
+    // Submit on Enter (Shift+Enter for new line)
+    messageInput.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            chatForm.dispatchEvent(new Event('submit'));
+        }
+    });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,181 @@
+{% extends "base.html" %}
+
+{% block title %}{{ project.name }} - Aktivita - ProMAT{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="page-header">
+        <div>
+            <h1>📊 Aktivita projektu</h1>
+            <p class="text-muted">{{ project.name }}</p>
+        </div>
+        <div>
+            <a href="{{ url_for('project_detail', project_id=project.id) }}" class="btn btn-secondary">
+                ← Späť na projekt
+            </a>
+        </div>
+    </div>
+
+    <div class="activity-feed">
+        {% if activities %}
+            {% for activity in activities %}
+            <div class="activity-item">
+                <div class="activity-icon">
+                    {% if activity.action == 'create' %}
+                        ➕
+                    {% elif activity.action == 'update' %}
+                        ✎
+                    {% elif activity.action == 'delete' %}
+                        🗑
+                    {% elif activity.action == 'archive' %}
+                        📦
+                    {% elif activity.action == 'restore' %}
+                        🔄
+                    {% elif activity.action == 'add_member' %}
+                        👤➕
+                    {% elif activity.action == 'remove_member' %}
+                        👤➖
+                    {% elif activity.action == 'change_role' %}
+                        🔑
+                    {% else %}
+                        📝
+                    {% endif %}
+                </div>
+                <div class="activity-content">
+                    <div class="activity-header">
+                        <strong>{{ activity.full_name or 'System' }}</strong>
+                        <span class="activity-action">
+                            {% if activity.action == 'create' %}
+                                vytvoril(a)
+                            {% elif activity.action == 'update' %}
+                                aktualizoval(a)
+                            {% elif activity.action == 'delete' %}
+                                vymazal(a)
+                            {% elif activity.action == 'archive' %}
+                                archivoval(a)
+                            {% elif activity.action == 'restore' %}
+                                obnovil(a)
+                            {% elif activity.action == 'add_member' %}
+                                pridal(a) člena
+                            {% elif activity.action == 'remove_member' %}
+                                odstránil(a) člena
+                            {% elif activity.action == 'change_role' %}
+                                zmenil(a) rolu
+                            {% else %}
+                                {{ activity.action }}
+                            {% endif %}
+                        </span>
+                        <span class="badge badge-{{ activity.entity_type }}">{{ activity.entity_type }}</span>
+                    </div>
+                    <p class="activity-details">{{ activity.details }}</p>
+                    <span class="activity-time">{{ activity.created_at }}</span>
+                </div>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="empty-state">
+                <p>📭 Žiadna aktivita zatiaľ.</p>
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<style>
+.activity-feed {
+    max-width: 800px;
+    margin: 2rem auto;
+}
+
+.activity-item {
+    display: flex;
+    gap: 1rem;
+    padding: 1.5rem;
+    margin-bottom: 1rem;
+    background: white;
+    border-radius: 8px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    transition: transform 0.2s;
+}
+
+.activity-item:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+}
+
+.activity-icon {
+    font-size: 1.5rem;
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #f0f0f0;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.activity-content {
+    flex: 1;
+}
+
+.activity-header {
+    margin-bottom: 0.5rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.activity-action {
+    color: #666;
+    font-size: 0.9rem;
+}
+
+.activity-details {
+    margin: 0.5rem 0;
+    color: #333;
+}
+
+.activity-time {
+    font-size: 0.85rem;
+    color: #999;
+}
+
+.badge-project {
+    background: #4CAF50;
+}
+
+.badge-task {
+    background: #2196F3;
+}
+
+.badge-document {
+    background: #FF9800;
+}
+
+.empty-state {
+    text-align: center;
+    padding: 3rem;
+    color: #999;
+    font-size: 1.2rem;
+}
+
+.page-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: start;
+    margin-bottom: 2rem;
+    padding-bottom: 1rem;
+    border-bottom: 2px solid #e0e0e0;
+}
+
+.page-header h1 {
+    margin: 0;
+    font-size: 2rem;
+}
+
+.page-header .text-muted {
+    margin: 0.5rem 0 0 0;
+}
+</style>
+{% endblock %}
